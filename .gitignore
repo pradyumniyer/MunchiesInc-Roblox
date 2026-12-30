@@ -1,0 +1,6 @@
+node_modules/
+.env
+*.rbxl.lock
+*.rbxlx.lock
+*.blend1
+*.tmp
