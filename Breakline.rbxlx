@@ -41101,7 +41101,14 @@ if RunService:IsStudio() then
 		button.LayoutOrder = index
 		button.ZIndex = 41
 		button.Parent = debugFrame
-		button.Activated:Connect(function() RequestStudioPhase:FireServer(request) end)
+		button.Activated:Connect(function()
+			if request == "TriggerSpecialRift" then
+				local specialRequest = Remotes:FindFirstChild("RequestSpecialRift")
+				if specialRequest and specialRequest:IsA("RemoteEvent") then specialRequest:FireServer() end
+			else
+				RequestStudioPhase:FireServer(request)
+			end
+		end)
 	end
 	local motionButton = Instance.new("TextButton")
 	motionButton.Name = "Debug_ReducedMotion"
@@ -45325,6 +45332,12 @@ local GameConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild
 local LootService = require(script.Parent:WaitForChild("LootService"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Signals = ServerStorage:WaitForChild("BreaklineSignals")
+local SpecialRiftTriggerFunction = Signals:FindFirstChild("SpawnSpecialRiftNow")
+if not SpecialRiftTriggerFunction then
+	SpecialRiftTriggerFunction = Instance.new("BindableFunction")
+	SpecialRiftTriggerFunction.Name = "SpawnSpecialRiftNow"
+	SpecialRiftTriggerFunction.Parent = Signals
+end
 
 local PitStateBroadcast = Remotes:WaitForChild("PitStateBroadcast") :: RemoteEvent
 local PitFeedEvent = Remotes:WaitForChild("PitFeedEvent") :: RemoteEvent
@@ -46454,6 +46467,15 @@ if RunService:IsStudio() and GameConfig.StudioSoloTestOverride then
 			startJackpot()
 		elseif requested == "TriggerSpecialRift" then
 			Workspace:SetAttribute("WaveModifier", "Breach Rift")
+			Workspace:SetAttribute("SpecialRiftTrigger", os.clock())
+			task.spawn(function()
+				local deadline = os.clock() + 2
+				repeat
+					local ok, spawned = pcall(function() return SpecialRiftTriggerFunction:Invoke() end)
+					if ok and spawned == true then return end
+					task.wait(0.05)
+				until os.clock() >= deadline
+			end)
 			currentWaveModifier = "Breach Rift"
 			PACallout:FireClient(player, "SPECIAL RIFT!")
 			HitFeedback:FireClient(player, "StudioDebug", requested)
@@ -49366,7 +49388,21 @@ local CollectionService = game:GetService("CollectionService")
 local RunService = game:GetService("RunService")
 local GameConfig = require(ReplicatedStorage.Config.GameConfig)
 
-local botSignal = ServerStorage:WaitForChild("BreaklineSignals"):WaitForChild("BotAttackPlayer")
+local signals = ServerStorage:WaitForChild("BreaklineSignals")
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local specialRequest = remotes:FindFirstChild("RequestSpecialRift")
+if not specialRequest then
+	specialRequest = Instance.new("RemoteEvent")
+	specialRequest.Name = "RequestSpecialRift"
+	specialRequest.Parent = remotes
+end
+local botSignal = signals:WaitForChild("BotAttackPlayer")
+local specialRiftSignal = signals:FindFirstChild("SpecialRiftTrigger")
+if not specialRiftSignal then
+	specialRiftSignal = Instance.new("BindableEvent")
+	specialRiftSignal.Name = "SpecialRiftTrigger"
+	specialRiftSignal.Parent = signals
+end
 local botsFolder = Workspace:FindFirstChild("BreakerBots") or Instance.new("Folder")
 botsFolder.Name = "BreakerBots"
 botsFolder.Parent = Workspace
@@ -49379,6 +49415,9 @@ local spawnPoints = {
 }
 local bots = {}
 local specialEpoch = 0
+local specialActiveUntil = 0
+local lastSpecialTrigger = nil
+local specialRetryUntil = 0
 
 local function combatantTarget()
 	local best, bestDistance = nil, math.huge
@@ -49463,6 +49502,8 @@ local function spawnSpecial(kind, lifetime, index, epoch)
 	model.Name = kind
 	model:SetAttribute("SpecialRiftEnemy", kind)
 	model:SetAttribute("RiftOnly", true)
+	model:SetAttribute("VisualPlaceholder", true)
+	CollectionService:AddTag(model, "VisualPlaceholder")
 	model:SetAttribute("LifetimeSec", lifetime)
 	local root = Instance.new("Part")
 	root.Name = "HumanoidRootPart"
@@ -49498,27 +49539,85 @@ local function spawnSpecial(kind, lifetime, index, epoch)
 	end)
 end
 
-local function spawnSpecialRift()
+local function spawnSpecialRift(forceTrigger)
 	if GameConfig.Enemies.AnkleBiterAndWardenSpecialRiftOnly ~= true then return end
-	if Workspace:GetAttribute("WaveModifier") ~= "Breach Rift" then return end
+	if specialActiveUntil > os.clock() and #specialFolder:GetChildren() > 0 then return end
+	if not forceTrigger and Workspace:GetAttribute("WaveModifier") ~= "Breach Rift" then return end
 	specialEpoch += 1
 	local epoch = specialEpoch
+	specialActiveUntil = os.clock() + 4
 	for _, child in ipairs(specialFolder:GetChildren()) do child:Destroy() end
 	spawnSpecial("Ankle-Biter", 2, 1, epoch)
 	spawnSpecial("Warden Drone", 4, 2, epoch)
 end
 
+local specialRiftInvoker = signals:FindFirstChild("SpawnSpecialRiftNow")
+if not specialRiftInvoker then
+	specialRiftInvoker = Instance.new("BindableFunction")
+	specialRiftInvoker.Name = "SpawnSpecialRiftNow"
+	specialRiftInvoker.Parent = signals
+end
+specialRiftInvoker.OnInvoke = function()
+	if GameConfig.Enemies.AnkleBiterAndWardenSpecialRiftOnly ~= true then return false end
+	Workspace:SetAttribute("WaveModifier", "Breach Rift")
+	spawnSpecialRift(true)
+	return true
+end
+
+local studioPhase = ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("RequestStudioPhase")
+if studioPhase and studioPhase:IsA("RemoteEvent") then
+	studioPhase.OnServerEvent:Connect(function(_, requested)
+		if RunService:IsStudio() and requested == "TriggerSpecialRift" then
+			Workspace:SetAttribute("WaveModifier", "Breach Rift")
+			spawnSpecialRift(true)
+		end
+	end)
+end
+
+specialRequest.OnServerEvent:Connect(function()
+	if RunService:IsStudio() and GameConfig.Enemies.AnkleBiterAndWardenSpecialRiftOnly == true then
+		Workspace:SetAttribute("WaveModifier", "Breach Rift")
+		spawnSpecialRift(true)
+	end
+end)
+
+Workspace:GetAttributeChangedSignal("SpecialRiftTrigger"):Connect(function()
+	if GameConfig.Enemies.AnkleBiterAndWardenSpecialRiftOnly == true then
+		Workspace:SetAttribute("WaveModifier", "Breach Rift")
+		spawnSpecialRift(true)
+	end
+end)
+
+specialRiftSignal.Event:Connect(function()
+	if GameConfig.Enemies.AnkleBiterAndWardenSpecialRiftOnly == true then
+		Workspace:SetAttribute("WaveModifier", "Breach Rift")
+		spawnSpecialRift(true)
+	end
+end)
+
 Workspace:GetAttributeChangedSignal("WaveModifier"):Connect(function()
 	if Workspace:GetAttribute("WaveModifier") == "Breach Rift" then
 		spawnSpecialRift()
 	else
-		specialEpoch += 1
-		for _, child in ipairs(specialFolder:GetChildren()) do child:Destroy() end
+		if os.clock() >= specialActiveUntil then
+			specialEpoch += 1
+			for _, child in ipairs(specialFolder:GetChildren()) do child:Destroy() end
+		end
 	end
 end)
 Players.PlayerAdded:Connect(reconcile)
 Players.PlayerRemoving:Connect(reconcile)
 RunService.Heartbeat:Connect(function()
+	local trigger = Workspace:GetAttribute("SpecialRiftTrigger")
+	if type(trigger) == "number" and trigger ~= lastSpecialTrigger then
+		lastSpecialTrigger = trigger
+		specialRetryUntil = os.clock() + 0.75
+		if Workspace:GetAttribute("WaveModifier") == "Breach Rift" or GameConfig.Enemies.AnkleBiterAndWardenSpecialRiftOnly == true then
+			spawnSpecialRift(true)
+		end
+	elseif specialRetryUntil > os.clock() and #specialFolder:GetChildren() == 0 then
+		spawnSpecialRift(true)
+	end
 	for index = #bots, 1, -1 do
 		if not bots[index].Parent then table.remove(bots, index) end
 	end
@@ -50685,7 +50784,9 @@ local function cfg(path, fallback)
 end
 
 local function announce(player, message)
-	if paCallout and paCallout:IsA("RemoteEvent") then paCallout:FireClient(player, message) end
+	if player and player.Parent == Players and paCallout and paCallout:IsA("RemoteEvent") then
+		paCallout:FireClient(player, message)
+	end
 end
 
 local function makeNameplate(model, textValue, cracked)
@@ -50716,7 +50817,9 @@ local function highestLive()
 		local character = player.Character
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		local streak = tonumber(player:GetAttribute("RunStreak")) or 1
-		if humanoid and humanoid.Health > 0 and streak > best then winner, best = player, streak end
+		if player and player.Parent == Players and character and character.Parent == player and humanoid and humanoid.Parent == character and humanoid.Health > 0 and streak > best then
+			winner, best = player, streak
+		end
 	end
 	return winner, math.max(0, best)
 end
@@ -50726,13 +50829,25 @@ local function rebuild()
 	if winner == apexPlayer and statue and statue.Parent then return end
 	if statue then statue:Destroy() end
 	apexPlayer, apexStreak = winner, best
-	if not winner or not winner.Character then
+	local character = winner and winner.Character
+	if not winner or winner.Parent ~= Players or not character or character.Parent ~= winner then
+		apexPlayer, apexStreak = nil, 0
 		Workspace:SetAttribute("ApexUserId", 0)
 		Workspace:SetAttribute("ApexDisplayName", "")
 		Workspace:SetAttribute("ApexStreak", 0)
 		return
 	end
-	local clone = winner.Character:Clone()
+	local wasArchivable = character.Archivable
+	character.Archivable = true
+	local clone = character:Clone()
+	character.Archivable = wasArchivable
+	if not clone or not clone:IsA("Model") then
+		apexPlayer, apexStreak = nil, 0
+		Workspace:SetAttribute("ApexUserId", 0)
+		Workspace:SetAttribute("ApexDisplayName", "")
+		Workspace:SetAttribute("ApexStreak", 0)
+		return
+	end
 	clone.Name = "ApexR15Statue_" .. tostring(winner.UserId)
 	clone.Parent = pedestal
 	for _, item in ipairs(clone:GetDescendants()) do
@@ -50810,8 +50925,14 @@ for _, player in ipairs(Players:GetPlayers()) do
 end
 
 RunService.Heartbeat:Connect(function()
+	for tracked in pairs(bleedAt) do
+		if not tracked or tracked.Parent ~= Players then bleedAt[tracked] = nil end
+	end
+	if vote.target and vote.target.Parent ~= Players then
+		vote = {endsAt=0, target=nil, initiator=nil, voters={}}
+	end
 	if not statue or not statue.Parent then rebuild() end
-	if apexPlayer and apexPlayer.Parent then
+	if apexPlayer and apexPlayer.Parent == Players then
 		local untilAt = Workspace:GetAttribute("ApexAntiCampUntil") or 0
 		local root = apexPlayer.Character and apexPlayer.Character:FindFirstChild("HumanoidRootPart")
 		if untilAt > os.clock() and root and (root.Position - base.Position).Magnitude < 20 then
