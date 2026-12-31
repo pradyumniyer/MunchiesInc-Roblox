@@ -47071,6 +47071,8 @@ local activeSweepBaseCF: CFrame? = nil
 local activeCabinetPendulum: Part? = nil
 local cabinetPendulumBaseCF: CFrame? = nil
 local sweepAngle = 0
+local thermalShiftThread: thread? = nil
+local THERMAL_PULSE_DURATION_SEC = 4
 local wireLandmarkInteractions: (Model) -> ()
 local RUBBLE_TIER_BY_STRUT = {
 	Strut_NW = "A",
@@ -47413,7 +47415,60 @@ local function copyCollectionTags(source: Instance, clone: Instance)
 	end
 end
 
+local function setThermalBlisters(monolith: Model, active: boolean, animate: boolean?)
+	for _, blister in ipairs(CollectionService:GetTagged("ThermalBlister")) do
+		if blister:IsA("BasePart") and blister:IsDescendantOf(monolith) then
+			blister:SetAttribute("Active", active)
+			local targetTransparency = if active then 0.15 else 0.75
+			if animate then
+				TweenService:Create(blister, TweenInfo.new(0.45), { Transparency = targetTransparency }):Play()
+			else
+				blister.Transparency = targetTransparency
+			end
+			for _, descendant in ipairs(blister:GetDescendants()) do
+				if descendant:IsA("PointLight") or descendant:IsA("SpotLight") or descendant:IsA("SurfaceLight") then
+					descendant.Enabled = active
+				elseif descendant:IsA("ParticleEmitter") then
+					descendant.Enabled = active
+				end
+			end
+		end
+	end
+end
+
+local function stopThermalShift()
+	if thermalShiftThread then
+		task.cancel(thermalShiftThread)
+		thermalShiftThread = nil
+	end
+	if activeMonolith and activeMonolith.Parent then
+		setThermalBlisters(activeMonolith, false, false)
+	end
+end
+
+local function startThermalShift(monolith: Model)
+	stopThermalShift()
+	thermalShiftThread = task.spawn(function()
+		while activeMonolith == monolith and monolith.Parent do
+			task.wait(math.random(GameConfig.MonolithChemistry.ThermalShiftMinSec, GameConfig.MonolithChemistry.ThermalShiftMaxSec))
+			if activeMonolith ~= monolith or not monolith.Parent then break end
+			setThermalBlisters(monolith, true, true)
+			local pulseEnd = os.clock() + THERMAL_PULSE_DURATION_SEC
+			while activeMonolith == monolith and monolith.Parent and os.clock() < pulseEnd do
+				task.wait(0.1)
+			end
+			if activeMonolith == monolith and monolith.Parent then
+				setThermalBlisters(monolith, false, true)
+			end
+		end
+		if thermalShiftThread == coroutine.running() then
+			thermalShiftThread = nil
+		end
+	end)
+end
+
 local function resetMonolith(dropFromSky: boolean)
+	stopThermalShift()
 	clearAllRubble()
 	vaultCrackedThisWave = false
 	if activeMonolith and activeMonolith.Parent then
@@ -47436,7 +47491,9 @@ local function resetMonolith(dropFromSky: boolean)
 	activeSweepBaseCF = nil
 	activeCabinetPendulum = nil
 	cabinetPendulumBaseCF = nil
+	sweepAngle = 0
 	wireLandmarkInteractions(fresh)
+	startThermalShift(fresh)
 
 	if dropFromSky then
 		local parts: { { part: BasePart, targetCF: CFrame } } = {}
@@ -47848,6 +47905,7 @@ wireLandmarkInteractions = function(monolith: Model)
 			slug.CanTouch = false
 			slug.Massless = false
 			slug:SetAttribute("OwnerLock", 0)
+			slug:SetAttribute("ReturnedByADS", false)
 			slug.Parent = Workspace
 			CollectionService:AddTag(slug, "VolatileCanister")
 			safeSetNetworkOwnerNil(slug)
@@ -47855,7 +47913,7 @@ wireLandmarkInteractions = function(monolith: Model)
 			local flat = Vector3.new(direction.X, 0, direction.Z)
 			if flat.Magnitude < 0.01 then flat = Vector3.new(0, 0, -1) end
 			task.delay(GameConfig.MonolithChemistry.SlagTelegraphSec, function()
-				if slug.Parent then
+				if slug.Parent and slug:GetAttribute("ReturnedByADS") ~= true then
 					slug.CanTouch = true
 					slug.AssemblyLinearVelocity = flat.Unit * 48 + Vector3.new(0, 20, 0)
 				end
@@ -47918,6 +47976,27 @@ wireLandmarkInteractions = function(monolith: Model)
 			end)
 		end
 	end
+end
+
+local function findSlagInAim(origin: Vector3, direction: Vector3): Part?
+	local best: Part? = nil
+	local bestAlong = math.huge
+	for _, candidate in ipairs(CollectionService:GetTagged("VolatileCanister")) do
+		if candidate:IsA("Part")
+			and candidate.Name == "MoltenSlagLobber"
+			and candidate:IsDescendantOf(Workspace)
+			and (candidate:GetAttribute("OwnerLock") or 0) == 0
+			and candidate:GetAttribute("Detonated") ~= true then
+			local delta = candidate.Position - origin
+			local along = delta:Dot(direction)
+			local lateral = (delta - direction * along).Magnitude
+			if along >= 0 and along <= 36 and lateral <= 4.5 and along < bestAlong then
+				best = candidate
+				bestAlong = along
+			end
+		end
+	end
+	return best
 end
 
 local function sanitizeFlatDir(raw: any, fallback: Vector3): Vector3
@@ -48091,6 +48170,22 @@ RequestGrabHurl.OnServerEvent:Connect(function(player: Player, rawDir: any, mode
 		aimDir = rawDir.Unit
 	end
 
+	if mode == "ADS" then
+		local slag = findSlagInAim(root.Position, aimDir)
+		if slag then
+			slag:SetAttribute("ReturnedByADS", true)
+			slag:SetAttribute("LastThrowerUserId", player.UserId)
+			slag:SetAttribute("OwnerLock", 0)
+			slag:SetAttribute("Detonated", false)
+			slag.CanTouch = true
+			safeSetNetworkOwnerNil(slag)
+			slag.AssemblyLinearVelocity = aimDir * GameConfig.Combat.HurlSpeed + Vector3.new(0, 10, 0)
+			slag.AssemblyAngularVelocity = Vector3.new(0, 14, 0)
+			HitFeedback:FireClient(player, "SpitLaunch")
+			return
+		end
+	end
+
 	if carriedAmmo[player] then
 		local held = carriedAmmo[player]
 		local part = held.part
@@ -48183,6 +48278,16 @@ RunService.Heartbeat:Connect(function(dt: number)
 	local inner = m:FindFirstChild("InnerFrame")
 	local cage = inner and inner:FindFirstChild("ReactorCage")
 	if not cage then return end
+	local sweep = activeSweepBar
+	local sweepBase = activeSweepBaseCF
+	if sweep and sweepBase and sweep.Parent and sweep:IsDescendantOf(m) then
+		local jamUntil = (sweep:GetAttribute("JamUntil") :: number?) or 0
+		if os.clock() >= jamUntil then
+			if jamUntil > 0 then sweep:SetAttribute("JamUntil", 0) end
+			sweepAngle += dt * 1.35
+			sweep.CFrame = sweepBase * CFrame.Angles(0, sweepAngle, 0)
+		end
+	end
 	local ringA = cage:FindFirstChild("BrassRingA")
 	local ringB = cage:FindFirstChild("BrassRingB")
 	local ringC = cage:FindFirstChild("BrassRingC")
@@ -48210,23 +48315,6 @@ task.spawn(function()
 					local h = (player:GetAttribute("Heat") :: number?) or 0
 					player:SetAttribute("Heat", math.clamp(h + GameConfig.HeatAndMultipliers.BasinDrumHeatReward, 0, 1))
 					HitFeedback:FireClient(player, "BasinDrumHeat", GameConfig.HeatAndMultipliers.BasinDrumHeatReward)
-				end
-			end
-		end
-	end
-end)
-
--- 25–30s Thermal Shift surface blister reset (Layer 2 regeneration stub)
-task.spawn(function()
-	while true do
-		task.wait(math.random(GameConfig.MonolithChemistry.ThermalShiftMinSec, GameConfig.MonolithChemistry.ThermalShiftMaxSec))
-		local m = activeMonolith
-		if m and m.Parent then
-			for _, bl in ipairs(CollectionService:GetTagged("ThermalBlister")) do
-				if bl:IsA("BasePart") and bl:IsDescendantOf(m) then
-					bl:SetAttribute("Active", true)
-					bl.Transparency = 0.75
-					TweenService:Create(bl, TweenInfo.new(0.45), { Transparency = 0.15 }):Play()
 				end
 			end
 		end
