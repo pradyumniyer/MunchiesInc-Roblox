@@ -41066,7 +41066,7 @@ if RunService:IsStudio() then
 	debugFrame.Name = "StudioDebugControls"
 	debugFrame.AnchorPoint = Vector2.new(0, 1)
 	debugFrame.Position = UDim2.fromScale(0.015, 0.97)
-	debugFrame.Size = UDim2.fromScale(0.19, 0.42)
+	debugFrame.Size = UDim2.fromScale(0.19, 0.54)
 	debugFrame.BackgroundColor3 = Color3.fromHex("#181513")
 	debugFrame.BackgroundTransparency = 0.18
 	debugFrame.ZIndex = 40
@@ -41083,13 +41083,16 @@ if RunService:IsStudio() then
 		{ label = "PHASE 3", request = "Phase3" },
 		{ label = "TRIGGER JACKPOT", request = "Jackpot" },
 		{ label = "TELEPORT SKY TRAY", request = "TeleportSkyTray" },
+		{ label = "TRIGGER SPECIAL RIFT", request = "TriggerSpecialRift" },
+		{ label = "AWARD STARTER GEODE", request = "AwardStarterGeode" },
+		{ label = "TRIGGER ANOMALY OVERDRIVE", request = "TriggerAnomalyOverdrive" },
 		{ label = "2:00 RESET", request = "Reset" },
 	}
 	for index, item in ipairs(actions) do
 		local request = item.request
 		local button = Instance.new("TextButton")
 		button.Name = "Debug_" .. request
-		button.Size = UDim2.new(1, 0, 0.115, 0)
+		button.Size = UDim2.new(1, 0, 0.083, 0)
 		button.BackgroundColor3 = GameConfig.Palette.Basalt
 		button.Font = Enum.Font.GothamBold
 		button.TextScaled = true
@@ -41107,7 +41110,7 @@ if RunService:IsStudio() then
 	motionButton.Font = Enum.Font.GothamBold
 	motionButton.TextScaled = true
 	motionButton.TextColor3 = GameConfig.Palette.KeystoneWhiteGold
-	motionButton.LayoutOrder = 8
+	motionButton.LayoutOrder = 11
 	motionButton.ZIndex = 41
 	motionButton.Parent = debugFrame
 	local function updateDebugMotionLabel()
@@ -42874,6 +42877,105 @@ end)
 					<int64 name="SourceAssetId">-1</int64>
 					<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
 					<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0001d752</UniqueId>
+				</Properties>
+			</Item>
+			<Item class="LocalScript" referent="RBXD5762D93C3634C20BBDC3F39DD118942">
+				<Properties>
+					<ProtectedString name="Source"><![CDATA[local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+local player = Players.LocalPlayer
+local requestStamp = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("RequestApexStamp")
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "NemesisUI"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local panel = Instance.new("Frame")
+panel.Name = "NemesisChevronPanel"
+panel.AnchorPoint = Vector2.new(1, 0)
+panel.Position = UDim2.fromScale(0.985, 0.12)
+panel.Size = UDim2.fromOffset(250, 86)
+panel.BackgroundColor3 = Color3.fromRGB(25, 21, 18)
+panel.BackgroundTransparency = 0.12
+panel.Parent = gui
+
+local title = Instance.new("TextLabel")
+title.Name = "NemesisChevron"
+title.Size = UDim2.new(0.68, 0, 0.45, 0)
+title.BackgroundTransparency = 1
+title.Font = Enum.Font.GothamBlack
+title.TextScaled = true
+title.TextColor3 = Color3.fromRGB(255, 211, 91)
+title.Text = "◆ NEMESIS"
+title.Parent = panel
+
+local apex = Instance.new("TextLabel")
+apex.Name = "ApexName"
+apex.Position = UDim2.new(0, 8, 0.43, 0)
+apex.Size = UDim2.new(0.68, -8, 0.45, 0)
+apex.BackgroundTransparency = 1
+apex.Font = Enum.Font.GothamBold
+apex.TextScaled = true
+apex.TextColor3 = Color3.fromRGB(230, 222, 200)
+apex.Text = "NO LIVE APEX"
+apex.Parent = panel
+
+local button = Instance.new("TextButton")
+button.Name = "StampButton"
+button.AnchorPoint = Vector2.new(1, 0.5)
+button.Position = UDim2.new(1, -8, 0.5, 0)
+button.Size = UDim2.fromOffset(72, 50)
+button.BackgroundColor3 = Color3.fromRGB(155, 101, 44)
+button.Font = Enum.Font.GothamBlack
+button.TextScaled = true
+button.TextColor3 = Color3.fromRGB(255, 244, 204)
+button.Text = "STAMP"
+button.Parent = panel
+
+local function update()
+	local name = Workspace:GetAttribute("ApexDisplayName") or ""
+	local streak = Workspace:GetAttribute("ApexStreak") or 0
+	local ends = Workspace:GetAttribute("ApexVoteEndsAt") or 0
+	if name == "" then apex.Text = "NO LIVE APEX" else apex.Text = name .. " • " .. tostring(streak) .. "x" end
+	if ends > os.clock() then button.Text = "VOTE " .. string.format("%.1f", ends-os.clock()) else button.Text = "STAMP" end
+end
+
+button.Activated:Connect(function()
+	local ok, result = pcall(function() return requestStamp:InvokeServer() end)
+	if ok and type(result) == "table" and result.ok then
+		button.Text = "VOTE " .. tostring(result.voters) .. "/" .. tostring(result.required)
+	elseif ok and type(result) == "table" and result.reason then
+		button.Text = result.reason
+	else
+		button.Text = "TRY AGAIN"
+	end
+	task.delay(1.2, update)
+end)
+
+for _, attribute in ipairs({"ApexDisplayName", "ApexStreak", "ApexVoteEndsAt", "ApexAntiCampUntil"}) do
+	Workspace:GetAttributeChangedSignal(attribute):Connect(update)
+end
+task.spawn(function()
+	while gui.Parent do update(); task.wait(0.2) end
+end)
+update()
+]]></ProtectedString>
+					<bool name="Disabled">false</bool>
+					<Content name="LinkedSource"><null></null></Content>
+					<token name="RunContext">0</token>
+					<string name="ScriptGuid">{8ED14F0F-4A30-43C1-9C69-FDC4C225B3DC}</string>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+					<string name="Name">NemesisUI</string>
+					<BinaryString name="SerializedOverrides"></BinaryString>
+					<int64 name="SourceAssetId">-1</int64>
+					<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+					<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0001e435</UniqueId>
 				</Properties>
 			</Item>
 		</Item>
@@ -46350,6 +46452,19 @@ if RunService:IsStudio() and GameConfig.StudioSoloTestOverride then
 			setPhase("HotPodWindow")
 		elseif requested == "Jackpot" then
 			startJackpot()
+		elseif requested == "TriggerSpecialRift" then
+			Workspace:SetAttribute("WaveModifier", "Breach Rift")
+			currentWaveModifier = "Breach Rift"
+			PACallout:FireClient(player, "SPECIAL RIFT!")
+			HitFeedback:FireClient(player, "StudioDebug", requested)
+		elseif requested == "AwardStarterGeode" then
+			player:SetAttribute("StudioAwardStarterGeode", os.clock())
+			PACallout:FireClient(player, "STARTER GEODE READY")
+			HitFeedback:FireClient(player, "StudioDebug", requested)
+		elseif requested == "TriggerAnomalyOverdrive" then
+			player:SetAttribute("StudioTriggerAnomalyOverdrive", os.clock())
+			PACallout:FireClient(player, "ANOMALY OVERDRIVE")
+			HitFeedback:FireClient(player, "StudioDebug", requested)
 		elseif requested == "TeleportSkyTray" then
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 			local trays = Workspace:FindFirstChild("SkyTrays")
@@ -49241,151 +49356,190 @@ end)
 		</Item>
 		<Item class="Script" referent="RBX0EB3DC6655284F04A9161E94F340E032">
 			<Properties>
-				<ProtectedString name="Source"><![CDATA[--!strict
-
+				<ProtectedString name="Source"><![CDATA[-- BreakerBotService: pit-bound solo combatants plus Special Rift enemies.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
+local TweenService = game:GetService("TweenService")
+local CollectionService = game:GetService("CollectionService")
+local RunService = game:GetService("RunService")
+local GameConfig = require(ReplicatedStorage.Config.GameConfig)
 
-local GameConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
-local BotAttackPlayerSig = ServerStorage:WaitForChild("BreaklineSignals"):WaitForChild("BotAttackPlayer") :: BindableEvent
-
-local botsFolder = Workspace:FindFirstChild("BreakerBots") :: Folder?
-if not botsFolder then
-	botsFolder = Instance.new("Folder")
-	botsFolder.Name = "BreakerBots"
-	botsFolder.Parent = Workspace
-end
-
-local bots: { Model } = {}
-local attackReadyAt: { [Model]: number } = {}
-local reconciling = false
+local botSignal = ServerStorage:WaitForChild("BreaklineSignals"):WaitForChild("BotAttackPlayer")
+local botsFolder = Workspace:FindFirstChild("BreakerBots") or Instance.new("Folder")
+botsFolder.Name = "BreakerBots"
+botsFolder.Parent = Workspace
+local specialFolder = botsFolder:FindFirstChild("SpecialRiftEnemies") or Instance.new("Folder")
+specialFolder.Name = "SpecialRiftEnemies"
+specialFolder.Parent = botsFolder
 local spawnPoints = {
-	Vector3.new(-20, 5, -18),
-	Vector3.new(20, 5, -18),
-	Vector3.new(-20, 5, 18),
-	Vector3.new(20, 5, 18),
-	Vector3.new(0, 5, 26),
+	Vector3.new(-18, 8, -18), Vector3.new(18, 8, -18), Vector3.new(-18, 8, 18),
+	Vector3.new(18, 8, 18), Vector3.new(0, 8, 24), Vector3.new(0, 8, -24),
 }
+local bots = {}
+local specialEpoch = 0
 
-local function desiredBotCount(): number
-	local realPlayers = #Players:GetPlayers()
-	if realPlayers >= GameConfig.MinCombatantsWithBots then return 0 end
-	return math.min(GameConfig.MinCombatantsWithBots - realPlayers, GameConfig.MaxPlayers - realPlayers)
+local function combatantTarget()
+	local best, bestDistance = nil, math.huge
+	for _, player in ipairs(Players:GetPlayers()) do
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if root and humanoid and humanoid.Health > 0 then
+			local distance = (root.Position - Vector3.zero).Magnitude
+			if distance < bestDistance then best, bestDistance = player, distance end
+		end
+	end
+	return best
 end
 
-local function createBot(index: number): Model?
+local function desiredBotCount()
+	local minimum = tonumber(GameConfig.MinCombatantsWithBots) or 6
+	local realCount = #Players:GetPlayers()
+	if realCount >= minimum then return 0 end
+	return math.max(0, minimum - realCount)
+end
+
+local function createBot(index)
 	local description = Instance.new("HumanoidDescription")
-	description.HeadColor = Color3.fromHex("#6E6254")
-	description.TorsoColor = Color3.fromHex("#3B3936")
-	description.LeftArmColor = Color3.fromHex("#3B3936")
-	description.RightArmColor = Color3.fromHex("#3B3936")
-	description.LeftLegColor = Color3.fromHex("#3B3936")
-	description.RightLegColor = Color3.fromHex("#3B3936")
-	local ok, modelOrError = pcall(function()
+	local ok, model = pcall(function()
 		return Players:CreateHumanoidModelFromDescriptionAsync(description, Enum.HumanoidRigType.R15)
 	end)
 	description:Destroy()
-	if not ok then
-		warn(string.format("BreakerBotService could not create R15 bot %d: %s", index, tostring(modelOrError)))
-		return nil
-	end
-	local model = modelOrError :: Model
+	if not ok or not model then return nil end
 	model.Name = "BreakerBot_" .. tostring(index)
 	model:SetAttribute("IsBreakerBot", true)
+	model:SetAttribute("PitBound", true)
 	model.Parent = botsFolder
-	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	local root = model:FindFirstChild("HumanoidRootPart")
-	if not humanoid or not root or not root:IsA("BasePart") then
-		model:Destroy()
-		warn(string.format("BreakerBotService R15 bot %d is missing its Humanoid or root part", index))
-		return nil
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	if root then
+		model:PivotTo(CFrame.new(spawnPoints[((index - 1) % #spawnPoints) + 1]))
+		root:SetAttribute("StrutHealth", 100)
+		root:SetAttribute("BotCombatant", true)
+		CollectionService:AddTag(root, "Strut")
 	end
-	humanoid.DisplayName = "BREAKER BOT"
-	humanoid.WalkSpeed = 16
-	humanoid.UseJumpPower = false
-	humanoid.JumpHeight = GameConfig.Player.JumpHeight
-	model.PrimaryPart = root
-	model:PivotTo(CFrame.new(spawnPoints[(index - 1) % #spawnPoints + 1]))
+	if humanoid then
+		humanoid.WalkSpeed = 16
+		humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	end
 	return model
 end
 
-local function reconcileBots()
-	if reconciling then return end
-	reconciling = true
-	while true do
-		local desired = desiredBotCount()
-		while #bots > desired do
-			local bot = table.remove(bots)
-			attackReadyAt[bot] = nil
-			if bot.Parent then bot:Destroy() end
-		end
-		if #bots >= desired then break end
+local function reconcile()
+	local wanted = desiredBotCount()
+	while #bots < wanted do
 		local bot = createBot(#bots + 1)
 		if not bot then break end
-		if #bots < desiredBotCount() then
-			table.insert(bots, bot)
-		else
-			bot:Destroy()
-			break
-		end
+		table.insert(bots, bot)
 	end
-	reconciling = false
+	while #bots > wanted do
+		local bot = table.remove(bots)
+		if bot then bot:Destroy() end
+	end
 end
 
-Players.PlayerAdded:Connect(function()
-	task.defer(reconcileBots)
-end)
-Players.PlayerRemoving:Connect(function()
-	task.defer(reconcileBots)
-end)
-task.defer(reconcileBots)
+local function flashRing(position, parent)
+	local ring = Instance.new("Part")
+	ring.Name = "WardenFlashRing"
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Size = Vector3.new(0.2, 4, 4)
+	ring.CFrame = CFrame.new(position) * CFrame.Angles(0, 0, math.rad(90))
+	ring.Material = Enum.Material.Neon
+	ring.Color = Color3.fromRGB(255, 218, 120)
+	ring.Transparency = 0.1
+	ring.CanCollide = false
+	ring.CanTouch = false
+	ring.Anchored = true
+	ring.Parent = parent
+	local tween = TweenService:Create(ring, TweenInfo.new(0.35), {Size = Vector3.new(0.2, 12, 12), Transparency = 1})
+	tween:Play()
+	task.delay(0.4, function() if ring.Parent then ring:Destroy() end end)
+end
 
-task.spawn(function()
-	while true do
-		task.wait(0.5)
-		for _, bot in ipairs(bots) do
-			local humanoid = bot:FindFirstChildOfClass("Humanoid")
-			local root = bot:FindFirstChild("HumanoidRootPart")
-			if not humanoid or not root or not root:IsA("BasePart") then continue end
-			if root.Position.Y <= GameConfig.Arena.VoidKillY or math.abs(root.Position.X) > 58 or math.abs(root.Position.Z) > 58 then
-				bot:PivotTo(CFrame.new(spawnPoints[1]))
-				root.AssemblyLinearVelocity = Vector3.zero
+local function spawnSpecial(kind, lifetime, index, epoch)
+	if epoch ~= specialEpoch then return end
+	local model = Instance.new("Model")
+	model.Name = kind
+	model:SetAttribute("SpecialRiftEnemy", kind)
+	model:SetAttribute("RiftOnly", true)
+	model:SetAttribute("LifetimeSec", lifetime)
+	local root = Instance.new("Part")
+	root.Name = "HumanoidRootPart"
+	root.Size = kind == "Warden Drone" and Vector3.new(3, 1.2, 3) or Vector3.new(2.5, 3, 2.5)
+	root.Shape = kind == "Warden Drone" and Enum.PartType.Cylinder or Enum.PartType.Ball
+	root.Material = Enum.Material.Metal
+	root.Color = kind == "Warden Drone" and Color3.fromRGB(255, 211, 91) or Color3.fromRGB(116, 82, 54)
+	root.CanCollide = false
+	root.Anchored = false
+	root.Parent = model
+	model.PrimaryPart = root
+	local humanoid = Instance.new("Humanoid")
+	humanoid.MaxHealth = 50
+	humanoid.Health = 50
+	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	humanoid.Parent = model
+	model.Parent = specialFolder
+	model:PivotTo(CFrame.new(spawnPoints[((index - 1) % #spawnPoints) + 1] + Vector3.new(0, kind == "Warden Drone" and 8 or 0, 0)))
+	if kind == "Warden Drone" then flashRing(root.Position, model) end
+	task.spawn(function()
+		local expires = os.clock() + lifetime
+		while model.Parent and os.clock() < expires do
+			local target = combatantTarget()
+			local targetRoot = target and target.Character and target.Character:FindFirstChild("HumanoidRootPart")
+			if targetRoot and (targetRoot.Position - root.Position).Magnitude < 10 then
+				botSignal:Fire(target, kind == "Warden Drone" and 10 or 6, (targetRoot.Position - root.Position).Unit)
+			elseif targetRoot then
+				root.AssemblyLinearVelocity = (targetRoot.Position - root.Position).Unit * 10
 			end
+			task.wait(0.25)
+		end
+		if model.Parent then model:Destroy() end
+	end)
+end
 
-			local target: Player? = nil
-			local targetRoot: BasePart? = nil
-			local nearest = 64
-			for _, player in ipairs(Players:GetPlayers()) do
-				if player:GetAttribute("OnSkyTray") == true or player:GetAttribute("FuseBlown") == true then continue end
-				local character = player.Character
-				local playerRoot = character and character:FindFirstChild("HumanoidRootPart")
-				if playerRoot and playerRoot:IsA("BasePart") and playerRoot.Position.Y < 32 then
-					local distance = (playerRoot.Position - root.Position).Magnitude
-					if distance < nearest then
-						nearest = distance
-						target = player
-						targetRoot = playerRoot
-					end
-				end
-			end
+local function spawnSpecialRift()
+	if GameConfig.Enemies.AnkleBiterAndWardenSpecialRiftOnly ~= true then return end
+	if Workspace:GetAttribute("WaveModifier") ~= "Breach Rift" then return end
+	specialEpoch += 1
+	local epoch = specialEpoch
+	for _, child in ipairs(specialFolder:GetChildren()) do child:Destroy() end
+	spawnSpecial("Ankle-Biter", 2, 1, epoch)
+	spawnSpecial("Warden Drone", 4, 2, epoch)
+end
 
-			if target and targetRoot then
-				if nearest > 8 then
-					local clampedTarget = Vector3.new(math.clamp(targetRoot.Position.X, -52, 52), targetRoot.Position.Y, math.clamp(targetRoot.Position.Z, -52, 52))
-					humanoid:MoveTo(clampedTarget)
-				elseif os.clock() >= (attackReadyAt[bot] or 0) then
-					attackReadyAt[bot] = os.clock() + 1.25
-					local delta = targetRoot.Position - root.Position
-					local flat = Vector3.new(delta.X, 0, delta.Z)
-					local direction = if flat.Magnitude > 0.01 then flat.Unit else Vector3.new(0, 0, -1)
-					BotAttackPlayerSig:Fire(target, 8, direction)
-				end
+Workspace:GetAttributeChangedSignal("WaveModifier"):Connect(function()
+	if Workspace:GetAttribute("WaveModifier") == "Breach Rift" then
+		spawnSpecialRift()
+	else
+		specialEpoch += 1
+		for _, child in ipairs(specialFolder:GetChildren()) do child:Destroy() end
+	end
+end)
+Players.PlayerAdded:Connect(reconcile)
+Players.PlayerRemoving:Connect(reconcile)
+RunService.Heartbeat:Connect(function()
+	for index = #bots, 1, -1 do
+		if not bots[index].Parent then table.remove(bots, index) end
+	end
+	reconcile()
+	local target = combatantTarget()
+	if not target then return end
+	local targetRoot = target.Character and target.Character:FindFirstChild("HumanoidRootPart")
+	if not targetRoot then return end
+	for _, bot in ipairs(bots) do
+		local root = bot:FindFirstChild("HumanoidRootPart")
+		local humanoid = bot:FindFirstChildOfClass("Humanoid")
+		if root and humanoid and humanoid.Health > 0 then
+			humanoid:MoveTo(targetRoot.Position)
+			if (root.Position - targetRoot.Position).Magnitude <= 8 then
+				botSignal:Fire(target, 8, (targetRoot.Position - root.Position).Unit)
 			end
 		end
 	end
 end)
+task.defer(reconcile)
+if Workspace:GetAttribute("WaveModifier") == "Breach Rift" then task.defer(spawnSpecialRift) end
 ]]></ProtectedString>
 				<bool name="Disabled">false</bool>
 				<Content name="LinkedSource"><null></null></Content>
@@ -49910,135 +50064,157 @@ return nil
 		</Item>
 		<Item class="Script" referent="RBX8377E78627EB4F47BDFF10FAB0B8F0F4">
 			<Properties>
-				<ProtectedString name="Source"><![CDATA[--!strict
+				<ProtectedString name="Source"><![CDATA[-- DataService: BreaklineData_v1 with schema normalization and Studio-safe fallback.
 local DataStoreService = game:GetService("DataStoreService")
-local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
-local store: GlobalDataStore?
-pcall(function()
-	store = DataStoreService:GetDataStore("BreaklineData_v1")
-end)
+local DATASTORE_NAME = "BreaklineData_v1"
+local SCHEMA_VERSION = 1
+local store
+local storeReady = false
+local fallback = {}
+local sessions = {}
+local dirty = {}
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local shopAction = remotes:FindFirstChild("RequestShopAction")
 
-local mock: {[string]: {[string]: any}} = {}
-
-local function defaultData(): {[string]: any}
+local function defaults()
 	return {
-		Schema = 1,
-		Alloy = 0,
-		Geodes = {},
-		Cradles = {},
-		Rigs = { "Pilebunker" },
-		CoreMods = {},
-		EquippedRig = "Pilebunker",
-		EquippedCoreMod = "",
-		Anomalies = { KingNibbles = 1, SirChalk = 1 },
-		AnomalyTiers = { KingNibbles = "Scrap", SirChalk = "Scrap" },
-		RunStreak = 0,
-		BestStats = {},
-		MonumentPlaques = {},
-		ProcessedReceipts = {},
+		Schema = SCHEMA_VERSION, Alloy = 0, Geodes = {}, Cradles = {}, Rigs = {"Breaker"}, CoreMods = {"Standard"},
+		EquippedRig = "Breaker", EquippedCoreMod = "Standard", Anomalies = {}, AnomalyTiers = "Scrap",
+		RunStreak = 1, BestStats = {}, MonumentPlaques = {}, ProcessedReceipts = {}, CosmeticSkins = {},
 	}
 end
 
-local function load(player: Player): {[string]: any}
-	if store then
-		for attempt = 1, 3 do
-			local ok, result = pcall(function()
-				return store:GetAsync(tostring(player.UserId))
-			end)
-			if ok then
-				local data = type(result) == "table" and result or defaultData()
-				if data.Schema ~= 1 then data = defaultData() end
-				mock[tostring(player.UserId)] = data
-				return data
-			end
-			task.wait(attempt)
-		end
+local function normalize(data)
+	local result = defaults()
+	if type(data) == "table" then
+		for key, value in pairs(data) do result[key] = value end
 	end
-	return mock[tostring(player.UserId)] or defaultData()
+	result.Schema = SCHEMA_VERSION
+	if type(result.ProcessedReceipts) ~= "table" then result.ProcessedReceipts = {} end
+	if type(result.CosmeticSkins) ~= "table" then result.CosmeticSkins = {} end
+	if type(result.Geodes) ~= "table" then result.Geodes = {} end
+	if type(result.Cradles) ~= "table" then result.Cradles = {} end
+	return result
 end
 
-local function save(player: Player)
-	if not store then return end
-	local data = mock[tostring(player.UserId)]
+local function keyFor(player) return "u_" .. tostring(player.UserId) end
+
+local function markFallback(player)
+	player:SetAttribute("DataStoreFallback", true)
+	player:SetAttribute("BreaklineDataSchema", SCHEMA_VERSION)
+end
+
+local function load(player)
+	local data
+	if storeReady then
+		local ok, value = pcall(function()
+			return store:UpdateAsync(keyFor(player), function(old) return normalize(old) end)
+		end)
+		if ok and type(value) == "table" then data = normalize(value) end
+	end
+	if not data then
+		data = normalize(fallback[keyFor(player)])
+		fallback[keyFor(player)] = data
+		markFallback(player)
+	end
+	sessions[player] = data
+	player:SetAttribute("BreaklineDataSchema", SCHEMA_VERSION)
+	player:SetAttribute("DataReady", true)
+	player:SetAttribute("AlloyShards", tonumber(data.Alloy) or 0)
+	player:SetAttribute("RunStreak", tonumber(data.RunStreak) or 1)
+	player:SetAttribute("EquippedRig", data.EquippedRig)
+	player:SetAttribute("EquippedCoreMod", data.EquippedCoreMod)
+	player:SetAttribute("AnomalyTiers", data.AnomalyTiers or "Scrap")
+end
+
+local function sync(player)
+	local data = sessions[player]
 	if not data then return end
-	pcall(function()
-		store:UpdateAsync(tostring(player.UserId), function(old)
-			return data
+	data.Schema = SCHEMA_VERSION
+	data.Alloy = player:GetAttribute("AlloyShards") or data.Alloy or 0
+	data.RunStreak = player:GetAttribute("RunStreak") or data.RunStreak or 1
+	data.EquippedRig = player:GetAttribute("EquippedRig") or data.EquippedRig
+	data.EquippedCoreMod = player:GetAttribute("EquippedCoreMod") or data.EquippedCoreMod
+	data.AnomalyTiers = player:GetAttribute("AnomalyTiers") or data.AnomalyTiers
+	data.CosmeticSkins = data.CosmeticSkins or {}
+	return normalize(data)
+end
+
+local function save(player)
+	local data = sync(player)
+	if not data then return true end
+	sessions[player] = data
+	fallback[keyFor(player)] = data
+	if not storeReady then markFallback(player); dirty[player] = false; return true end
+	local ok = pcall(function()
+		store:UpdateAsync(keyFor(player), function(old)
+			local merged = normalize(old)
+			for key, value in pairs(data) do merged[key] = value end
+			merged.Schema = SCHEMA_VERSION
+			return merged
 		end)
 	end)
+	if not ok then markFallback(player) end
+	dirty[player] = false
+	return ok
+end
+
+local function onAttribute(player, attribute)
+	if sessions[player] and (attribute == "AlloyShards" or attribute == "RunStreak" or attribute == "EquippedRig" or attribute == "EquippedCoreMod" or attribute == "AnomalyTiers") then
+		dirty[player] = true
+	end
+end
+
+if not RunService:IsStudio() or pcall(function() store = DataStoreService:GetDataStore(DATASTORE_NAME) end) then
+	if store then storeReady = true end
 end
 
 Players.PlayerAdded:Connect(function(player)
-	local data = load(player)
-	mock[tostring(player.UserId)] = data
-	player:SetAttribute("AlloyShards", data.Alloy)
-	player:SetAttribute("EquippedRig", data.EquippedRig)
-	player:SetAttribute("EquippedCoreMod", data.EquippedCoreMod)
-	player:SetAttribute("RunStreak", data.RunStreak)
+	load(player)
+	for _, attribute in ipairs({"AlloyShards", "RunStreak", "EquippedRig", "EquippedCoreMod", "AnomalyTiers"}) do
+		player:GetAttributeChangedSignal(attribute):Connect(function() onAttribute(player, attribute) end)
+	end
+end)
+Players.PlayerRemoving:Connect(function(player)
+	save(player)
+	sessions[player], dirty[player] = nil, nil
 end)
 
-Players.PlayerRemoving:Connect(save)
+if shopAction and shopAction:IsA("RemoteEvent") then
+	shopAction.OnServerEvent:Connect(function(player, action, itemName)
+		if type(action) ~= "string" or type(itemName) ~= "string" then return end
+		local data = sessions[player]
+		if not data then return end
+		if action == "EquipRig" and table.find(data.Rigs, itemName) then
+			player:SetAttribute("EquippedRig", itemName)
+		elseif action == "EquipCoreMod" and table.find(data.CoreMods, itemName) then
+			player:SetAttribute("EquippedCoreMod", itemName)
+		end
+	end)
+end
+
+for _, player in ipairs(Players:GetPlayers()) do task.defer(function() load(player) end) end
 
 task.spawn(function()
 	while true do
-		task.wait(120)
-		for _, player in ipairs(Players:GetPlayers()) do save(player) end
+		task.wait(60)
+		for player in pairs(sessions) do if dirty[player] then save(player) end end
 	end
 end)
 
 game:BindToClose(function()
-	for _, player in ipairs(Players:GetPlayers()) do save(player) end
+	for player in pairs(sessions) do save(player) end
 end)
 
-local products = {
-	[1] = "DoubleAlloyPass",
-	[2] = "CyberScrapperPack",
-	[3] = "VoidBasaltPack",
-	[4] = "ApexFinisherPack",
-	[5] = "TrophyRackPlus",
+_G.BreaklineDataService = {
+	Get = function(player) return sessions[player] end,
+	Save = save,
+	Normalize = normalize,
 }
-
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local shopRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("RequestShopAction") :: RemoteEvent
-local rigs = { Pilebunker = true, ShockRam = true, SeismicBoots = true, MagClaw = true }
-local mods = { ShrapnelToss = true, ArmorPierce = true, QuickSeal = true, OverclockCore = true, QuickVent = true, VaultMagnet = true }
-shopRemote.OnServerEvent:Connect(function(player, kind, item)
-	local name = tostring(item)
-	if kind == "rig" and rigs[name] then
-		local alloy = (player:GetAttribute("AlloyShards") :: number?) or 0
-		if alloy >= 100 then
-			player:SetAttribute("AlloyShards", alloy - 100)
-			player:SetAttribute("EquippedRig", name)
-		end
-	elseif kind == "mod" and mods[name] then
-		local alloy = (player:GetAttribute("AlloyShards") :: number?) or 0
-		if alloy >= 75 then
-			player:SetAttribute("AlloyShards", alloy - 75)
-			player:SetAttribute("EquippedCoreMod", name)
-		end
-	end
-end)
-
-MarketplaceService.ProcessReceipt = function(receiptInfo)
-	local player = Players:GetPlayerByUserId(receiptInfo.PlayerId)
-	if not player then return Enum.ProductPurchaseDecision.NotProcessedYet end
-	local data = mock[tostring(player.UserId)]
-	if not data then return Enum.ProductPurchaseDecision.NotProcessedYet end
-	local receiptId = tostring(receiptInfo.PurchaseId)
-	if table.find(data.ProcessedReceipts, receiptId) then
-		return Enum.ProductPurchaseDecision.PurchaseGranted
-	end
-	-- Placeholder product IDs are intentionally 0 and are not auto-prompted.
-	if products[receiptInfo.ProductId] then
-		table.insert(data.ProcessedReceipts, receiptId)
-		return Enum.ProductPurchaseDecision.PurchaseGranted
-	end
-	return Enum.ProductPurchaseDecision.NotProcessedYet
-end
-
-return nil
 ]]></ProtectedString>
 				<bool name="Disabled">false</bool>
 				<Content name="LinkedSource"><null></null></Content>
@@ -50057,82 +50233,176 @@ return nil
 		</Item>
 		<Item class="Script" referent="RBX80D571963FD44649B7567DB50D41239D">
 			<Properties>
-				<ProtectedString name="Source"><![CDATA[--!strict
+				<ProtectedString name="Source"><![CDATA[-- GeodeService: four real-time Rim Cradles with Starter guarantee.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+local GameConfig = require(ReplicatedStorage.Config.GameConfig)
+local GeodeCatalog = require(ReplicatedStorage.Config.GeodeCatalog)
 
-local config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
-local pitFeed = remotes:WaitForChild("PitFeedEvent") :: RemoteEvent
-local openRemote = remotes:WaitForChild("RequestGeodeOpen") :: RemoteEvent
+local claimGeode = remotes:WaitForChild("ClaimGeode")
+local requestOpen = remotes:WaitForChild("RequestGeodeOpen")
+local signals = ServerStorage:WaitForChild("BreaklineSignals")
+local podSuccess = signals:WaitForChild("PodExtractSuccess")
+local placeholders = ServerStorage:WaitForChild("AssetPlaceholders")
+local returnPad = Workspace:FindFirstChild("SanctuaryReturnPad")
+local visuals = Workspace:FindFirstChild("GeodeCradleVisuals") or Instance.new("Folder")
+visuals.Name = "GeodeCradleVisuals"
+visuals.Parent = Workspace
 
-local sanctuary = Workspace:FindFirstChild("SanctuaryReturnPad") :: Model?
-if sanctuary then
-	local bay = sanctuary:FindFirstChild("GeodeCradleBay")
-	if not bay then
-		bay = Instance.new("Folder")
-		bay.Name = "GeodeCradleBay"
-		bay.Parent = sanctuary
-	end
-	local rarities = { "Amber", "Cobalt", "Violet", "ObsidianGold" }
-	for i, rarity in ipairs(rarities) do
-		if not bay:FindFirstChild(rarity) then
-			local cradle = Instance.new("Part")
-			cradle.Name = rarity
-			cradle.Size = Vector3.new(4.5, 3.5, 1)
-			cradle.CFrame = (sanctuary:GetPivot()) * CFrame.new((i - 2.5) * 5.5, 4, -4)
-			cradle.Anchored = true
-			cradle.CanCollide = false
-			cradle.Transparency = 0.28
-			cradle.Material = Enum.Material.Glass
-			cradle.Color = if rarity == "Amber" then config.Palette.AmberPulse elseif rarity == "Cobalt" then config.Palette.AlloyCyan elseif rarity == "Violet" then config.Palette.RiftViolet else config.Palette.VaultGold
-			cradle:SetAttribute("GeodeRarity", rarity)
-			cradle.Parent = bay
-			local prompt = Instance.new("ProximityPrompt")
-			prompt.ActionText = "OPEN CRADLE"
-			prompt.ObjectText = rarity .. " GEODE"
-			prompt.HoldDuration = 0.4
-			prompt.Parent = cradle
-		end
-	end
+local states = {}
+local cradleNames = {"RimCradle_1", "RimCradle_2", "RimCradle_3", "RimCradle_4"}
+local fallbackTiers = {"Amber", "Cobalt", "Violet", "ObsidianGold"}
+
+local function tierInfo(name)
+	local tier = GeodeCatalog.Tiers and GeodeCatalog.Tiers[name]
+	if type(tier) ~= "table" then return {HatchSec = 120, Alloy = 25} end
+	return {
+		HatchSec = tonumber(tier.HatchSec or tier.DurationSec or tier.Seconds or tier.TimerSec) or 120,
+		Alloy = tonumber(tier.Alloy or tier.AlloyShards or tier.RewardAlloy) or 25,
+	}
 end
 
-local function durationFor(rarity: string): number
-	if rarity == "Amber" then return config.Geodes.TimersSec.Amber end
-	if rarity == "Cobalt" then return config.Geodes.TimersSec.Cobalt end
-	if rarity == "Violet" then return config.Geodes.TimersSec.Violet end
-	return config.Geodes.TimersSec.ObsidianGold
+local function cradlePart(index)
+	local cradle = returnPad and returnPad:FindFirstChild(cradleNames[index])
+	if cradle and (cradle:IsA("BasePart") or cradle:IsA("Model")) then return cradle end
+	return nil
 end
 
-local startTimes: {[Player]: {[string]: number}} = {}
-Players.PlayerAdded:Connect(function(player)
-	startTimes[player] = startTimes[player] or {}
-	for _, rarity in ipairs({ "Amber", "Cobalt", "Violet", "ObsidianGold" }) do
-		if not startTimes[player][rarity] then
-			startTimes[player][rarity] = os.time()
+local function cradleCFrame(index)
+	local cradle = cradlePart(index)
+	if not cradle then return CFrame.new(0, 3, 0) end
+	return cradle:IsA("Model") and cradle:GetPivot() or cradle.CFrame
+end
+
+local function destroyVisual(state)
+	if state and state.visual and state.visual.Parent then state.visual:Destroy() end
+	state.visual = nil
+end
+
+local function placeVisual(player, index, name, readyAt)
+	local state = states[player]
+	if not state then return end
+	destroyVisual(state.slots[index])
+	local placeholder = placeholders:FindFirstChild("Geode_" .. name) or placeholders:FindFirstChild("Geode_Starter")
+	if not placeholder then return end
+	local visual = placeholder:Clone()
+	visual.Name = "Geode_" .. name .. "_" .. tostring(player.UserId) .. "_" .. tostring(index)
+	visual:SetAttribute("OwnerUserId", player.UserId)
+	visual:SetAttribute("Rarity", name)
+	visual:SetAttribute("ReadyAt", readyAt)
+	visual.Parent = visuals
+	if visual:IsA("Model") then visual:PivotTo(cradleCFrame(index) * CFrame.new(0, 1.5, 0))
+	elseif visual:IsA("BasePart") then visual.CFrame = cradleCFrame(index) * CFrame.new(0, 1.5, 0) end
+	state.slots[index].visual = visual
+end
+
+local function slotGeode(player, index, name, startAt)
+	local state = states[player]
+	if not state then return false end
+	local info = tierInfo(name)
+	local slot = {rarity = name, readyAt = startAt + info.HatchSec, visual = nil}
+	state.slots[index] = slot
+	placeVisual(player, index, name, slot.readyAt)
+	return true
+end
+
+local function firstFreeSlot(player)
+	local state = states[player]
+	if not state then return nil end
+	for index = 1, 4 do if not state.slots[index] then return index end end
+	return nil
+end
+
+local function guaranteeStarter(player)
+	local state = states[player]
+	if not state or state.starterGranted then return false end
+	state.starterGranted = true
+	player:SetAttribute("StarterGeodeGuaranteed", true)
+	local slot = firstFreeSlot(player) or 1
+	if state.slots[slot] then destroyVisual(state.slots[slot]) end
+	slotGeode(player, slot, "Starter", os.time())
+	player:SetAttribute("StarterGeodeCradle", slot)
+	return true
+end
+
+local function initialize(player)
+	states[player] = {slots = {}, starterGranted = player:GetAttribute("StarterGeodeGuaranteed") == true}
+	player:SetAttribute("GeodeCatalog", "Starter:120s,Amber:600s,Cobalt:2700s,Violet:10800s,ObsidianGold:36000s")
+	player:SetAttribute("GeodeCradleCount", 4)
+	player:GetAttributeChangedSignal("StudioAwardStarterGeode"):Connect(function() guaranteeStarter(player) end)
+	for index, name in ipairs(fallbackTiers) do slotGeode(player, index, name, os.time()) end
+end
+
+local function addReward(player, rarity)
+	local info = tierInfo(rarity)
+	local total = (player:GetAttribute("AlloyShards") or 0) + info.Alloy
+	player:SetAttribute("AlloyShards", total)
+	player:SetAttribute("LastClaimedGeode", rarity)
+	player:SetAttribute("SealedGeodeCount", (player:GetAttribute("SealedGeodeCount") or 0) + 1)
+	return info.Alloy
+end
+
+claimGeode.OnServerInvoke = function(player, cradleIndex)
+	local state = states[player]
+	local index = tonumber(cradleIndex)
+	if not state or not index or index < 1 or index > 4 then return {ok=false, reason="Invalid cradle"} end
+	index = math.floor(index)
+	local slot = state.slots[index]
+	if not slot then return {ok=false, reason="Empty cradle"} end
+	local remaining = math.max(0, slot.readyAt - os.time())
+	if remaining > 0 then return {ok=false, reason="Geode is still forming", remaining=remaining, rarity=slot.rarity} end
+	local rarity = slot.rarity
+	destroyVisual(slot)
+	state.slots[index] = nil
+	local reward = addReward(player, rarity)
+	return {ok=true, rarity=rarity, alloy=reward}
+end
+
+requestOpen.OnServerEvent:Connect(function(player, cradleIndex)
+	local state = states[player]
+	local index = math.floor(tonumber(cradleIndex) or 0)
+	local slot = state and state.slots[index]
+	if slot then
+		player:SetAttribute("GeodeReady_" .. tostring(index), slot.readyAt <= os.time())
+	end
+end)
+
+podSuccess.Event:Connect(function(player)
+	if typeof(player) == "Instance" and player:IsA("Player") then
+		guaranteeStarter(player)
+	end
+end)
+
+Players.PlayerAdded:Connect(initialize)
+Players.PlayerRemoving:Connect(function(player)
+	local state = states[player]
+	if state then
+		for _, slot in pairs(state.slots) do destroyVisual(slot) end
+	end
+	states[player] = nil
+end)
+
+RunService.Heartbeat:Connect(function()
+	local now = os.time()
+	for player, state in pairs(states) do
+		if player.Parent then
+			for index, slot in pairs(state.slots) do
+				local ready = slot.readyAt <= now
+				player:SetAttribute("GeodeReady_" .. tostring(index), ready)
+				if slot.visual and slot.visual.Parent then
+					slot.visual:SetAttribute("SecondsRemaining", math.max(0, slot.readyAt - now))
+					slot.visual:SetAttribute("Ready", ready)
+				end
+			end
 		end
 	end
-	player:SetAttribute("GeodeStarterReady", true)
 end)
 
-openRemote.OnServerEvent:Connect(function(player, rarity)
-	local name = tostring(rarity)
-	local times = startTimes[player]
-	if not times then return end
-	local start = times[name]
-	if type(start) ~= "number" then return end
-	local remain = if name == "Starter" then config.Geodes.StarterQuickHatchSec else durationFor(name)
-	if os.time() - start >= remain then
-		player:SetAttribute("GeodeReady", name)
-		pitFeed:FireClient(player, name .. " GEODE READY")
-		times[name] = os.time()
-	else
-		pitFeed:FireClient(player, string.format("%s CRADLE — %ds", name, math.max(0, remain - (os.time() - start))))
-	end
-end)
-
-return nil
+for _, player in ipairs(Players:GetPlayers()) do task.defer(initialize, player) end
 ]]></ProtectedString>
 				<bool name="Disabled">false</bool>
 				<Content name="LinkedSource"><null></null></Content>
@@ -50151,109 +50421,213 @@ return nil
 		</Item>
 		<Item class="Script" referent="RBXF9B79524E3254661B1C29A804840A5FA">
 			<Properties>
-				<ProtectedString name="Source"><![CDATA[--!strict
+				<ProtectedString name="Source"><![CDATA[-- AnomalyService: catalog-backed anomaly pets, feeding tiers, and earned Overdrive call-ins.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
+local Workspace = game:GetService("Workspace")
 local RunService = game:GetService("RunService")
+local GameConfig = require(ReplicatedStorage.Config.GameConfig)
+local AnomalyCatalog = require(ReplicatedStorage.Config.AnomalyCatalog)
 
-local config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
-local pitFeed = remotes:WaitForChild("PitFeedEvent") :: RemoteEvent
-local pa = remotes:WaitForChild("PACallout") :: RemoteEvent
-local feedRemote = remotes:WaitForChild("RequestAnomalyFeed") :: RemoteEvent
-local overdriveRemote = remotes:WaitForChild("RequestOverdrive") :: RemoteEvent
+local feedAnomaly = remotes:WaitForChild("FeedAnomaly")
+local requestOverdrive = remotes:WaitForChild("RequestAnomalyOverdrive")
+local paCallout = remotes:FindFirstChild("PACallout")
+local hitFeedback = remotes:FindFirstChild("HitFeedback")
+local signals = ServerStorage:WaitForChild("BreaklineSignals")
+local phaseChanged = signals:FindFirstChild("PhaseChanged")
+local placeholders = ServerStorage:WaitForChild("AssetPlaceholders")
 
-local petModels: {[Player]: {[string]: Model}} = {}
+local tiers = GameConfig.Anomalies.Tiers or {"Scrap", "Active", "Giant", "Sovereign"}
+local anomalyKeys = {"KingNibbles", "SirChalk"}
+local anomalyModels = {}
+local collarCooldown = {}
+local function now() return os.clock() end
 
-local function createPet(player: Player, name: string)
-	local character = player.Character
-	if not character then return end
-	local root = character:FindFirstChild("HumanoidRootPart")
-	if not root or not root:IsA("BasePart") then return end
-	petModels[player] = petModels[player] or {}
-	if petModels[player][name] then return end
-	local model = Instance.new("Model")
-	model.Name = name
-	model:SetAttribute("Anomaly", name)
-	model.Parent = character
-	local body = Instance.new("Part")
-	body.Name = "Body"
-	body.Shape = Enum.PartType.Ball
-	body.Size = Vector3.new(1.5, 1.5, 1.5)
-	body.CFrame = root.CFrame * CFrame.new(name == "King Nibbles" and -2.5 or 2.5, 0.5, 2)
-	body.Anchored = true
-	body.CanCollide = false
-	body.Color = if name == "King Nibbles" then config.Palette.VaultGold else config.Palette.CoolingSteam
-	body.Material = Enum.Material.SmoothPlastic
-	body.Parent = model
-	model.PrimaryPart = body
-	local collar = Instance.new("Part")
-	collar.Name = "BrassCollar"
-	collar.Size = Vector3.new(1.8, 0.18, 1.8)
-	collar.CFrame = body.CFrame * CFrame.new(0, 0.35, 0)
-	collar.Anchored = true
-	collar.CanCollide = false
-	collar.Material = Enum.Material.Metal
-	collar.Color = config.Palette.SatinBrass
-	collar.Parent = model
-	petModels[player][name] = model
+local function displayName(key)
+	local info = AnomalyCatalog.Anomalies and AnomalyCatalog.Anomalies[key]
+	return type(info) == "table" and (info.DisplayName or key) or key
 end
 
-Players.PlayerAdded:Connect(function(player)
-	player:SetAttribute("AnomalyTiers", "Scrap")
-	player:SetAttribute("OverdrivesLeft", config.Anomalies.MaxOverdrivesPerWave)
-	player.CharacterAdded:Connect(function()
-		createPet(player, "King Nibbles")
-		createPet(player, "Sir Chalk")
+local function tierIndex(value)
+	for index, tier in ipairs(tiers) do if tier == value then return index end end
+	return 1
+end
+
+local function addAlloy(player, amount)
+	player:SetAttribute("AlloyShards", (player:GetAttribute("AlloyShards") or 0) + amount)
+	player:SetAttribute("LastAnomalyAlloyDrop", amount)
+end
+
+local function announce(player, textValue)
+	if paCallout and paCallout:IsA("RemoteEvent") then paCallout:FireClient(player, textValue) end
+end
+
+local function attachCollar(player, model, key)
+	local root = model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)
+	if not root then return end
+	local collar = Instance.new("Part")
+	collar.Name = "SatinBrassCollar"
+	collar.Shape = Enum.PartType.Cylinder
+	collar.Size = Vector3.new(0.35, 1.6, 1.6)
+	collar.Material = Enum.Material.Metal
+	collar.Color = Color3.fromRGB(196, 147, 67)
+	collar.CanCollide = false
+	collar.CanTouch = true
+	collar.Massless = true
+	collar.Parent = model
+	local tag = Instance.new("Part")
+	tag.Name = "HexTag_1_6x"
+	tag.Shape = Enum.PartType.Cylinder
+	tag.Size = Vector3.new(0.18, 1.6, 1.6)
+	tag.Material = Enum.Material.Neon
+	tag.Color = Color3.fromRGB(255, 221, 128)
+	tag.CanCollide = false
+	tag.CanTouch = false
+	tag.Massless = true
+	tag.Parent = model
+	local function place()
+		if not model.Parent then return end
+		local cf = root.CFrame
+		collar.CFrame = cf * CFrame.new(0, -0.8, 0) * CFrame.Angles(0, 0, math.rad(90))
+		tag.CFrame = cf * CFrame.new(0, -1.25, -0.65) * CFrame.Angles(0, 0, math.rad(90))
+	end
+	place()
+	collar.Touched:Connect(function(hit)
+		local hitCharacter = hit and hit:FindFirstAncestorOfClass("Model")
+		local hitter = hitCharacter and Players:GetPlayerFromCharacter(hitCharacter)
+		if not hitter or hitter == player or collarCooldown[player] then return end
+		collarCooldown[player] = true
+		player:SetAttribute("OverdriveActive", false)
+		player:SetAttribute("OverdriveUntil", 0)
+		addAlloy(player, 50)
+		announce(player, "OVERDRIVE BROKEN — ALLOY SHOWER")
+		if hitFeedback and hitFeedback:IsA("RemoteEvent") then hitFeedback:FireClient(player, "AnomalyCollarHit", key) end
+		task.delay(0.6, function() collarCooldown[player] = nil end)
 	end)
-	if player.Character then task.defer(createPet, player, "King Nibbles") end
-end)
+	return place
+end
 
-feedRemote.OnServerEvent:Connect(function(player, amount)
-	local value = tonumber(amount) or 10
-	local alloy = (player:GetAttribute("AlloyShards") :: number?) or 0
-	if alloy < value then return end
-	player:SetAttribute("AlloyShards", alloy - value)
-	local tier = tostring(player:GetAttribute("AnomalyTiers") or "Scrap")
-	if tier == "Scrap" then player:SetAttribute("AnomalyTiers", "Active") elseif tier == "Active" then player:SetAttribute("AnomalyTiers", "Giant") elseif tier == "Giant" then player:SetAttribute("AnomalyTiers", "Sovereign") end
-	pitFeed:FireClient(player, "ANOMALY FED — TIER UP")
-end)
+local function spawnAnomaly(player, key)
+	local character = player.Character
+	if not character then return end
+	local old = anomalyModels[player] and anomalyModels[player][key]
+	if old and old.Parent then old:Destroy() end
+	local template = placeholders:FindFirstChild(key)
+	if not template then return end
+	local model = template:Clone()
+	model.Name = displayName(key)
+	model:SetAttribute("AnomalyKey", key)
+	model:SetAttribute("AnomalyOwnerUserId", player.UserId)
+	model.Parent = character
+	if model:IsA("Model") then
+		local root = model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)
+		if root then model.PrimaryPart = root end
+		for _, part in ipairs(model:GetDescendants()) do
+			if part:IsA("BasePart") then
+				part.CanCollide = false
+				part.CanTouch = false
+				part.Massless = true
+				part.Anchored = true
+			end
+		end
+		if root then model:PivotTo(root.CFrame) end
+		local place = attachCollar(player, model, key)
+		model:SetAttribute("HasSatinBrassCollar", true)
+		model:SetAttribute("HexTagScale", 1.6)
+		if not anomalyModels[player] then anomalyModels[player] = {} end
+		anomalyModels[player][key] = {model=model, place=place}
+	end
+end
 
-local overdriveLocks: {[Player]: number} = {}
-overdriveRemote.OnServerEvent:Connect(function(player)
-	if (os.clock() - (overdriveLocks[player] or 0)) < config.Anomalies.OverdriveDurationSec then return end
-	local left = (player:GetAttribute("OverdrivesLeft") :: number?) or 0
-	if left <= 0 then return end
+local function setupPlayer(player)
+	player:SetAttribute("AnomalyTiers", player:GetAttribute("AnomalyTiers") or "Scrap")
+	player:SetAttribute("AnomalyTier_KingNibbles", player:GetAttribute("AnomalyTier_KingNibbles") or "Scrap")
+	player:SetAttribute("AnomalyTier_SirChalk", player:GetAttribute("AnomalyTier_SirChalk") or "Scrap")
+	player:SetAttribute("OverdrivesLeft", tonumber(GameConfig.Anomalies.MaxOverdrivesPerWave) or 2)
+	anomalyModels[player] = {}
+	player.CharacterAdded:Connect(function() task.wait(0.2); for _, key in ipairs(anomalyKeys) do spawnAnomaly(player, key) end end)
+	if player.Character then task.defer(function() for _, key in ipairs(anomalyKeys) do spawnAnomaly(player, key) end end) end
+end
+
+feedAnomaly.OnServerInvoke = function(player, key, amount)
+	if type(key) ~= "string" or not table.find(anomalyKeys, key) then return {ok=false, reason="Unknown anomaly"} end
+	local feedAmount = math.max(1, math.floor(tonumber(amount) or 1))
+	local cost = feedAmount * 5
+	local alloy = player:GetAttribute("AlloyShards") or 0
+	if alloy < cost then return {ok=false, reason="Need Alloy Shards", required=cost} end
+	player:SetAttribute("AlloyShards", alloy - cost)
+	local attr = "AnomalyTier_" .. key
+	local old = player:GetAttribute(attr) or "Scrap"
+	local nextIndex = math.min(#tiers, tierIndex(old) + feedAmount)
+	local nextTier = tiers[nextIndex]
+	player:SetAttribute(attr, nextTier)
+	player:SetAttribute("AnomalyTiers", nextTier)
+	return {ok=true, anomaly=key, tier=nextTier, progress=nextIndex, max=#tiers}
+end
+
+local function activateOverdrive(player)
+	local left = player:GetAttribute("OverdrivesLeft") or 0
+	if left <= 0 then return false end
 	player:SetAttribute("OverdrivesLeft", left - 1)
-	overdriveLocks[player] = os.clock()
-	pa:FireAllClients("CLEAN GETAWAY.")
-	player:SetAttribute("OverdriveUntil", os.clock() + config.Anomalies.OverdriveDurationSec)
-	pitFeed:FireClient(player, "OVERDRIVE — 9.0s")
+	player:SetAttribute("OverdriveRoarUntil", now() + (tonumber(GameConfig.Anomalies.TelegraphRoarSec) or 1.5))
+	announce(player, "ANOMALY ROAR")
+	task.delay(tonumber(GameConfig.Anomalies.TelegraphRoarSec) or 1.5, function()
+		if not player.Parent then return end
+		player:SetAttribute("OverdriveActive", true)
+		player:SetAttribute("OverdriveUntil", now() + (tonumber(GameConfig.Anomalies.OverdriveDurationSec) or 9))
+		announce(player, "OVERDRIVE!")
+	end)
+	return true
+end
+
+requestOverdrive.OnServerEvent:Connect(function(player)
+	activateOverdrive(player)
 end)
 
-RunService.Heartbeat:Connect(function(dt)
-	for player, pets in pairs(petModels) do
+for _, player in ipairs(Players:GetPlayers()) do setupPlayer(player) end
+Players.PlayerAdded:Connect(setupPlayer)
+Players.PlayerRemoving:Connect(function(player)
+	if anomalyModels[player] then for _, item in pairs(anomalyModels[player]) do if item.model then item.model:Destroy() end end end
+	anomalyModels[player] = nil
+end)
+
+if phaseChanged and phaseChanged:IsA("BindableEvent") then
+	phaseChanged.Event:Connect(function(phase)
+		if phase == "DropAndCrack" then
+			for _, player in ipairs(Players:GetPlayers()) do
+				player:SetAttribute("OverdrivesLeft", tonumber(GameConfig.Anomalies.MaxOverdrivesPerWave) or 2)
+			end
+		end
+	end)
+end
+
+local function studioOverdrive(player)
+	if player:GetAttribute("StudioTriggerAnomalyOverdrive") then activateOverdrive(player) end
+end
+for _, player in ipairs(Players:GetPlayers()) do player:GetAttributeChangedSignal("StudioTriggerAnomalyOverdrive"):Connect(function() studioOverdrive(player) end) end
+Players.PlayerAdded:Connect(function(player)
+	player:GetAttributeChangedSignal("StudioTriggerAnomalyOverdrive"):Connect(function() studioOverdrive(player) end)
+end)
+
+RunService.Heartbeat:Connect(function()
+	for player, items in pairs(anomalyModels) do
 		local character = player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart")
-		if root and root:IsA("BasePart") then
-			for name, model in pairs(pets) do
-				if model.Parent then
-					local body = model:FindFirstChild("Body")
-					local collar = model:FindFirstChild("BrassCollar")
-					if body and body:IsA("BasePart") then
-						local side = name == "King Nibbles" and -2.5 or 2.5
-						body.CFrame = root.CFrame * CFrame.new(side, 0.8 + math.sin(os.clock() * 2 + side) * 0.35, 2)
-					end
-					if collar and collar:IsA("BasePart") and body and body:IsA("BasePart") then
-						collar.CFrame = body.CFrame * CFrame.new(0, 0.35, 0)
-					end
+		if root then
+			for _, item in pairs(items) do
+				if item.model and item.model.Parent then
+					item.model:PivotTo(root.CFrame * CFrame.new(0, 2, 3))
+					if item.place then item.place() end
 				end
 			end
 		end
+		if player:GetAttribute("OverdriveActive") and now() >= (player:GetAttribute("OverdriveUntil") or 0) then
+			player:SetAttribute("OverdriveActive", false)
+		end
 	end
 end)
-
-return nil
 ]]></ProtectedString>
 				<bool name="Disabled">false</bool>
 				<Content name="LinkedSource"><null></null></Content>
@@ -50272,96 +50646,184 @@ return nil
 		</Item>
 		<Item class="Script" referent="RBX69EDB61D7F4E467B8CD6737D61907BEE">
 			<Properties>
-				<ProtectedString name="Source"><![CDATA[--!strict
+				<ProtectedString name="Source"><![CDATA[-- ApexService: live R15 apex statue, five-second stamps, bounty, and anti-camp bleed.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+local GameConfig = require(ReplicatedStorage.Config.GameConfig)
 
-local config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
-local pitFeed = remotes:WaitForChild("PitFeedEvent") :: RemoteEvent
-
-local arena = Workspace:FindFirstChild("BreaklineArena")
-local northPedestal = Instance.new("Model")
-northPedestal.Name = "NorthApexPedestal"
-northPedestal.Parent = arena or Workspace
-local base = Instance.new("Part")
-base.Name = "Pedestal"
-base.Size = Vector3.new(8, 1.2, 8)
-base.CFrame = CFrame.new(0, 14, -44)
-base.Anchored = true
-base.Color = config.Palette.SatinBrass
-base.Material = Enum.Material.Metal
-base.Parent = northPedestal
-northPedestal.PrimaryPart = base
-
-local apexUserId: number? = nil
+local stamp = remotes:WaitForChild("RequestApexStamp")
+local paCallout = remotes:FindFirstChild("PACallout")
+local hitFeedback = remotes:FindFirstChild("HitFeedback")
+local arena = Workspace:FindFirstChild("BreaklineArena") or Workspace
+local pedestal = arena:FindFirstChild("NorthApexPedestal") or Instance.new("Model")
+pedestal.Name = "NorthApexPedestal"
+pedestal.Parent = arena
+local base = pedestal:FindFirstChild("PedestalBase")
+if not base then
+	base = Instance.new("Part")
+	base.Name = "PedestalBase"
+	base.Size = Vector3.new(18, 2, 18)
+	base.Position = Vector3.new(0, 14, -44)
+	base.Material = Enum.Material.Metal
+	base.Color = Color3.fromRGB(175, 130, 61)
+	base.Anchored = true
+	base.Parent = pedestal
+end
+local statue
+local apexPlayer
 local apexStreak = 0
-local statue: Model? = nil
+local vote = {endsAt=0, target=nil, initiator=nil, voters={}}
+local bleedAt = {}
 
-local function updateApex()
-	local best: Player? = nil
-	local bestStreak = apexStreak
+local function cfg(path, fallback)
+	local value = GameConfig
+	for _, key in ipairs(path) do value = type(value) == "table" and value[key] or nil end
+	return tonumber(value) or fallback
+end
+
+local function announce(player, message)
+	if paCallout and paCallout:IsA("RemoteEvent") then paCallout:FireClient(player, message) end
+end
+
+local function makeNameplate(model, textValue, cracked)
+	local root = model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)
+	if not root then return end
+	local old = root:FindFirstChild("ApexNameplate")
+	if old then old:Destroy() end
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "ApexNameplate"
+	gui.Size = UDim2.fromOffset(260, 60)
+	gui.StudsOffset = Vector3.new(0, 5, 0)
+	gui.AlwaysOnTop = true
+	gui.Parent = root
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.GothamBlack
+	label.TextScaled = true
+	label.TextColor3 = cracked and Color3.fromRGB(255, 110, 90) or Color3.fromRGB(255, 222, 128)
+	label.TextStrokeTransparency = 0.3
+	label.Text = cracked and ("CRACKED • " .. textValue) or textValue
+	label.Parent = gui
+end
+
+local function highestLive()
+	local winner, best = nil, -1
 	for _, player in ipairs(Players:GetPlayers()) do
-		local streak = (player:GetAttribute("RunStreak") :: number?) or 0
-		if streak > bestStreak then
-			bestStreak = streak
-			best = player
-		end
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		local streak = tonumber(player:GetAttribute("RunStreak")) or 1
+		if humanoid and humanoid.Health > 0 and streak > best then winner, best = player, streak end
 	end
-	if not best then return end
-	apexStreak = bestStreak
-	apexUserId = best.UserId
+	return winner, math.max(0, best)
+end
+
+local function rebuild()
+	local winner, best = highestLive()
+	if winner == apexPlayer and statue and statue.Parent then return end
 	if statue then statue:Destroy() end
-	local clone = best.Character and best.Character:Clone()
-	if clone then
-		clone.Name = "ApexStatue"
-		clone.Archivable = true
-		clone.Parent = northPedestal
-		for _, part in ipairs(clone:GetDescendants()) do
-			if part:IsA("BasePart") then
-				part.Anchored = true
-				part.CanCollide = false
-			end
-			if part:IsA("Humanoid") then part.HealthDisplayDistance = 0 end
+	apexPlayer, apexStreak = winner, best
+	if not winner or not winner.Character then
+		Workspace:SetAttribute("ApexUserId", 0)
+		Workspace:SetAttribute("ApexDisplayName", "")
+		Workspace:SetAttribute("ApexStreak", 0)
+		return
+	end
+	local clone = winner.Character:Clone()
+	clone.Name = "ApexR15Statue_" .. tostring(winner.UserId)
+	clone.Parent = pedestal
+	for _, item in ipairs(clone:GetDescendants()) do
+		if item:IsA("Script") or item:IsA("LocalScript") or item:IsA("Tool") then item:Destroy()
+		elseif item:IsA("BasePart") then
+			item.Anchored = true
+			item.CanCollide = false
+			item.CanTouch = false
 		end
-		clone:PivotTo(base.CFrame * CFrame.new(0, 4.5, 0))
-		statue = clone
 	end
-	pitFeed:FireAllClients("APEX — " .. tostring(best.DisplayName))
+	local root = clone:FindFirstChild("HumanoidRootPart") or clone:FindFirstChildWhichIsA("BasePart", true)
+	if root then clone.PrimaryPart = root; clone:PivotTo(base.CFrame * CFrame.new(0, base.Size.Y / 2 + 4, 0)) end
+	statue = clone
+	makeNameplate(clone, winner.DisplayName .. " • " .. tostring(best) .. "x", false)
+	winner:SetAttribute("NemesisChevron", true)
+	Workspace:SetAttribute("ApexUserId", winner.UserId)
+	Workspace:SetAttribute("ApexDisplayName", winner.DisplayName)
+	Workspace:SetAttribute("ApexStreak", best)
 end
 
-for _, player in ipairs(Players:GetPlayers()) do
-	player:GetAttributeChangedSignal("RunStreak"):Connect(updateApex)
+local function grantBounty(player, streak)
+	local baseBounty = cfg({"HeatAndMultipliers", "DethroneBaseBountyAlloy"}, 75)
+	local maxBounty = cfg({"HeatAndMultipliers", "DethroneMaxBountyAlloy"}, 375)
+	local bounty = math.min(baseBounty * math.max(1, streak), maxBounty)
+	player:SetAttribute("AlloyShards", (player:GetAttribute("AlloyShards") or 0) + bounty)
+	player:SetAttribute("LastDethroneBounty", bounty)
+	return bounty
 end
+
+local function finalizeVote()
+	if not vote.target then return end
+	local voters = 0
+	for _ in pairs(vote.voters) do voters += 1 end
+	local required = math.max(1, math.ceil(#Players:GetPlayers() / 2))
+	local target = vote.target
+	local initiator = vote.initiator
+	if voters >= required and target.Parent and initiator and initiator.Parent then
+		local bounty = grantBounty(initiator, apexStreak)
+		Workspace:SetAttribute("ApexAntiCampUntil", os.clock() + cfg({"HeatAndMultipliers", "AntiCampWindowSec"}, 45))
+		if statue and statue.Parent then makeNameplate(statue, target.DisplayName .. " • " .. tostring(apexStreak) .. "x", true) end
+		announce(initiator, "DETHRONED! +" .. tostring(bounty) .. " ALLOY")
+		initiator:SetAttribute("NemesisChevron", true)
+	else
+		announce(target, "STAMP VOTE FAILED")
+	end
+	vote = {endsAt=0, target=nil, initiator=nil, voters={}}
+end
+
+stamp.OnServerInvoke = function(player)
+	local current = apexPlayer
+	if not current then rebuild(); current = apexPlayer end
+	if not current then return {ok=false, reason="No live apex"} end
+	if vote.endsAt <= os.clock() or vote.target ~= current then
+		vote = {endsAt=os.clock() + 5, target=current, initiator=player, voters={}}
+		Workspace:SetAttribute("ApexVoteEndsAt", vote.endsAt)
+		task.delay(5, finalizeVote)
+	end
+	vote.voters[player.UserId] = true
+	local count = 0
+	for _ in pairs(vote.voters) do count += 1 end
+	if hitFeedback and hitFeedback:IsA("RemoteEvent") then hitFeedback:FireClient(player, "ApexStamp", count) end
+	return {ok=true, voters=count, required=math.max(1, math.ceil(#Players:GetPlayers()/2)), remaining=math.max(0, vote.endsAt-os.clock())}
+end
+
 Players.PlayerAdded:Connect(function(player)
-	player:GetAttributeChangedSignal("RunStreak"):Connect(updateApex)
+	player.CharacterAdded:Connect(function() task.delay(1, rebuild) end)
 end)
+Players.PlayerRemoving:Connect(function(player)
+	if player == apexPlayer then apexPlayer = nil end
+	bleedAt[player] = nil
+	task.defer(rebuild)
+end)
+for _, player in ipairs(Players:GetPlayers()) do
+	player.CharacterAdded:Connect(function() task.delay(1, rebuild) end)
+end
 
-local voteLabel = Instance.new("BillboardGui")
-voteLabel.Name = "ApexVoteStamp"
-voteLabel.Size = UDim2.fromOffset(180, 42)
-voteLabel.StudsOffset = Vector3.new(0, 4.5, 0)
-voteLabel.AlwaysOnTop = true
-voteLabel.Parent = base
-local label = Instance.new("TextLabel")
-label.Size = UDim2.fromScale(1, 1)
-label.BackgroundTransparency = 0.2
-label.BackgroundColor3 = config.Palette.Basalt
-label.Font = Enum.Font.GothamBlack
-label.TextScaled = true
-label.TextColor3 = config.Palette.VaultGold
-label.Text = "APEX 5s VOTE"
-label.Parent = voteLabel
-
-local periodic = task.spawn(function()
-	while true do
-		task.wait(5)
-		updateApex()
+RunService.Heartbeat:Connect(function()
+	if not statue or not statue.Parent then rebuild() end
+	if apexPlayer and apexPlayer.Parent then
+		local untilAt = Workspace:GetAttribute("ApexAntiCampUntil") or 0
+		local root = apexPlayer.Character and apexPlayer.Character:FindFirstChild("HumanoidRootPart")
+		if untilAt > os.clock() and root and (root.Position - base.Position).Magnitude < 20 then
+			if (bleedAt[apexPlayer] or 0) <= os.clock() then
+				bleedAt[apexPlayer] = os.clock() + 1
+				apexPlayer:SetAttribute("AlloyShards", math.max(0, (apexPlayer:GetAttribute("AlloyShards") or 0) - 1))
+				announce(apexPlayer, "ANTI-CAMP BLEED")
+			end
+		end
 	end
 end)
-
-return nil
+task.defer(rebuild)
 ]]></ProtectedString>
 				<bool name="Disabled">false</bool>
 				<Content name="LinkedSource"><null></null></Content>
@@ -50421,25 +50883,104 @@ return nil
 		</Item>
 		<Item class="Script" referent="RBX82E8CCF1337E463684C5146DD618E8C4">
 			<Properties>
-				<ProtectedString name="Source"><![CDATA[--!strict
--- Placeholder-only dry-run monetization. No prompts or paid RNG.
+				<ProtectedString name="Source"><![CDATA[-- MonetizationService: cosmetic-only catalog and idempotent chaos developer receipts.
+local MarketplaceService = game:GetService("MarketplaceService")
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local remotes = ReplicatedStorage:WaitForChild("Remotes")
-local pitFeed = remotes:WaitForChild("PitFeedEvent") :: RemoteEvent
+local GameConfig = require(ReplicatedStorage.Config.GameConfig)
 
-local products = {
-	DoubleAlloyPass = { PlaceholderId = 0, PriceRobux = 299 },
-	CyberScrapperPack = { PlaceholderId = 0, PriceRobux = 199 },
-	VoidBasaltPack = { PlaceholderId = 0, PriceRobux = 249 },
-	ApexFinisherPack = { PlaceholderId = 0, PriceRobux = 149 },
-	TrophyRackPlus = { PlaceholderId = 0, PriceRobux = 99 },
+local CosmeticCatalog = {
+	BrassBreaker = {DisplayName="Brass Breaker", Category="Skin", Power=0},
+	VoidBasalt = {DisplayName="Void Basalt", Category="Skin", Power=0},
+	ApexGold = {DisplayName="Apex Gold", Category="Skin", Power=0},
+	ChalkOutline = {DisplayName="Chalk Outline", Category="Skin", Power=0},
 }
-
-for name, spec in pairs(products) do
-	local _, _ = name, spec
+local productSkins = {
+	CyberScrapperPack = "BrassBreaker",
+	VoidBasaltPack = "VoidBasalt",
+	ApexFinisherPack = "ApexGold",
+	TrophyRackPlus = "ChalkOutline",
+	DoubleAlloyPass = "BrassBreaker",
+}
+local productIds = {}
+for name, skin in pairs(productSkins) do
+	local entry = GameConfig.Monetization and GameConfig.Monetization[name]
+	local id = type(entry) == "table" and tonumber(entry.ProductId or entry.DeveloperProductId or entry.Id) or tonumber(entry)
+	if id and id > 0 then productIds[id] = skin end
 end
 
-return nil
+local receiptStore
+pcall(function() receiptStore = DataStoreService:GetDataStore("BreaklineData_v1") end)
+local localReceipts = {}
+
+local function grantCosmetic(player, skin)
+	if not CosmeticCatalog[skin] then return false end
+	player:SetAttribute("CosmeticSkin_" .. skin, true)
+	player:SetAttribute("LastCosmeticGrant", skin)
+	local dataService = _G.BreaklineDataService
+	if dataService and dataService.Get then
+		local data = dataService.Get(player)
+		if data then
+			data.CosmeticSkins = data.CosmeticSkins or {}
+			data.CosmeticSkins[skin] = true
+		end
+	end
+	return true
+end
+
+local function receiptDecision(player, receiptInfo)
+	local skin = productIds[receiptInfo.ProductId]
+	if not skin then return Enum.ProductPurchaseDecision.NotProcessedYet end
+	local receiptId = tostring(receiptInfo.PurchaseId)
+	if localReceipts[receiptId] then
+		grantCosmetic(player, skin)
+		return Enum.ProductPurchaseDecision.PurchaseGranted
+	end
+	if receiptStore then
+		local ok, alreadyProcessed = pcall(function()
+			local processed = false
+			receiptStore:UpdateAsync("u_" .. tostring(player.UserId), function(old)
+				local data = type(old) == "table" and old or {}
+				data.Schema = tonumber(data.Schema) or 1
+				data.ProcessedReceipts = type(data.ProcessedReceipts) == "table" and data.ProcessedReceipts or {}
+				if data.ProcessedReceipts[receiptId] then
+					processed = true
+					return data
+				end
+				data.ProcessedReceipts[receiptId] = true
+				data.CosmeticSkins = type(data.CosmeticSkins) == "table" and data.CosmeticSkins or {}
+				data.CosmeticSkins[skin] = true
+				return data
+			end)
+			return processed
+		end)
+		if not ok then return Enum.ProductPurchaseDecision.NotProcessedYet end
+		localReceipts[receiptId] = true
+		grantCosmetic(player, skin)
+		return Enum.ProductPurchaseDecision.PurchaseGranted
+	end
+	localReceipts[receiptId] = true
+	grantCosmetic(player, skin)
+	return Enum.ProductPurchaseDecision.PurchaseGranted
+end
+
+MarketplaceService.ProcessReceipt = function(receiptInfo)
+	local player = Players:GetPlayerByUserId(receiptInfo.PlayerId)
+	if not player then return Enum.ProductPurchaseDecision.NotProcessedYet end
+	return receiptDecision(player, receiptInfo)
+end
+
+local catalogFolder = ReplicatedStorage:FindFirstChild("CosmeticSkinCatalog") or Instance.new("Folder")
+catalogFolder.Name = "CosmeticSkinCatalog"
+catalogFolder.Parent = ReplicatedStorage
+catalogFolder:SetAttribute("PaidPower", false)
+catalogFolder:SetAttribute("PaidRNG", false)
+catalogFolder:SetAttribute("Catalog", "BrassBreaker,VoidBasalt,ApexGold,ChalkOutline")
+for _, player in ipairs(Players:GetPlayers()) do player:SetAttribute("CosmeticSkinCatalog", "BrassBreaker,VoidBasalt,ApexGold,ChalkOutline") end
+Players.PlayerAdded:Connect(function(player) player:SetAttribute("CosmeticSkinCatalog", "BrassBreaker,VoidBasalt,ApexGold,ChalkOutline") end)
+
+_G.BreaklineMonetization = {Cosmetics=CosmeticCatalog, ProductIds=productIds}
 ]]></ProtectedString>
 				<bool name="Disabled">false</bool>
 				<Content name="LinkedSource"><null></null></Content>
