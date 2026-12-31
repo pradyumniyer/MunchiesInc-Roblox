@@ -41066,7 +41066,7 @@ if RunService:IsStudio() then
 	debugFrame.Name = "StudioDebugControls"
 	debugFrame.AnchorPoint = Vector2.new(0, 1)
 	debugFrame.Position = UDim2.fromScale(0.015, 0.97)
-	debugFrame.Size = UDim2.fromScale(0.19, 0.32)
+	debugFrame.Size = UDim2.fromScale(0.19, 0.42)
 	debugFrame.BackgroundColor3 = Color3.fromHex("#181513")
 	debugFrame.BackgroundTransparency = 0.18
 	debugFrame.ZIndex = 40
@@ -41081,13 +41081,15 @@ if RunService:IsStudio() then
 		{ label = "PHASE 1>2 SWEEP", request = "Phase1To2Sweep" },
 		{ label = "PHASE 2", request = "Phase2" },
 		{ label = "PHASE 3", request = "Phase3" },
+		{ label = "TRIGGER JACKPOT", request = "Jackpot" },
+		{ label = "TELEPORT SKY TRAY", request = "TeleportSkyTray" },
 		{ label = "2:00 RESET", request = "Reset" },
 	}
 	for index, item in ipairs(actions) do
 		local request = item.request
 		local button = Instance.new("TextButton")
 		button.Name = "Debug_" .. request
-		button.Size = UDim2.new(1, 0, 0.15, 0)
+		button.Size = UDim2.new(1, 0, 0.115, 0)
 		button.BackgroundColor3 = GameConfig.Palette.Basalt
 		button.Font = Enum.Font.GothamBold
 		button.TextScaled = true
@@ -41105,7 +41107,7 @@ if RunService:IsStudio() then
 	motionButton.Font = Enum.Font.GothamBold
 	motionButton.TextScaled = true
 	motionButton.TextColor3 = GameConfig.Palette.KeystoneWhiteGold
-	motionButton.LayoutOrder = 6
+	motionButton.LayoutOrder = 8
 	motionButton.ZIndex = 41
 	motionButton.Parent = debugFrame
 	local function updateDebugMotionLabel()
@@ -45224,6 +45226,7 @@ local Signals = ServerStorage:WaitForChild("BreaklineSignals")
 
 local PitStateBroadcast = Remotes:WaitForChild("PitStateBroadcast") :: RemoteEvent
 local PitFeedEvent = Remotes:WaitForChild("PitFeedEvent") :: RemoteEvent
+local PACallout = Remotes:WaitForChild("PACallout") :: RemoteEvent
 local HitFeedback = Remotes:WaitForChild("HitFeedback") :: RemoteEvent
 local PACallout = Remotes:WaitForChild("PACallout") :: RemoteEvent
 local JackpotWhack = Remotes:WaitForChild("JackpotWhack") :: RemoteEvent
@@ -45269,6 +45272,16 @@ local bbBg = bbGui:WaitForChild("Frame") :: Frame
 local bbPhaseLbl = bbBg:WaitForChild("PhaseLabel") :: TextLabel
 local bbTimerLbl = bbBg:WaitForChild("TimerLabel") :: TextLabel
 local bbApexLbl = bbBg:WaitForChild("ApexLabel") :: TextLabel
+
+local jackpotGeyser = arena:FindFirstChild("JackpotLaunchGeyser")
+local jackpotGeyserBase = jackpotGeyser and jackpotGeyser:FindFirstChild("VentBase")
+if jackpotGeyserBase and jackpotGeyserBase:IsA("BasePart") then
+	jackpotGeyserBase.CanCollide = false
+end
+local jackpotGeyserRing = jackpotGeyser and jackpotGeyser:FindFirstChild("GlowRing")
+if jackpotGeyserRing and jackpotGeyserRing:IsA("BasePart") then
+	jackpotGeyserRing.CanCollide = false
+end
 
 type PodState = {
 	model: Model,
@@ -45528,6 +45541,9 @@ local function clearAllLoot()
 end
 
 local function detachAndDropLoot(player: Player, pushDir: Vector3?, countOrNegOne: number?, dropOriginOverride: Vector3?)
+	if jackpotActive or Workspace:GetAttribute("JackpotLootLossPaused") == true then
+		return
+	end
 	local list = carriedLoot[player]
 	if not list then return end
 	local alloyCount = (player:GetAttribute("AlloyShards") :: number?) or 0
@@ -45747,17 +45763,23 @@ local jackpotModel: Model? = nil
 local jackpotPinata: Part? = nil
 local jackpotWaddleOrigin = Vector3.new(0, 7, 0)
 local jackpotStartAt = 0
+local jackpotSlingStartsAt: { [Player]: number } = {}
 local jackpotSlingEndsAt: { [Player]: number } = {}
 local jackpotWhackCooldown: { [Player]: number } = {}
 
 local function endJackpot()
 	jackpotActive = false
+	Workspace:SetAttribute("JackpotActive", false)
+	Workspace:SetAttribute("JackpotLootLossPaused", false)
+	Workspace:SetAttribute("CombatDamagePaused", false)
+	Workspace:SetAttribute("JackpotGeyserActive", false)
 	if jackpotModel and jackpotModel.Parent then jackpotModel:Destroy() end
 	jackpotModel = nil
 	jackpotPinata = nil
 	for _, player in ipairs(Players:GetPlayers()) do
 		player:SetAttribute("JackpotAirborne", false)
 		player:SetAttribute("JackpotGround", false)
+		jackpotSlingStartsAt[player] = nil
 		jackpotSlingEndsAt[player] = nil
 	end
 end
@@ -45767,24 +45789,53 @@ local function startJackpot()
 	jackpotActive = true
 	jackpotHp = GameConfig.JackpotRound.PinataBaseHP
 	jackpotStartAt = os.clock()
-	jackpotModel = Instance.new("Model")
+	Workspace:SetAttribute("JackpotActive", true)
+	Workspace:SetAttribute("JackpotLootLossPaused", true)
+	Workspace:SetAttribute("CombatDamagePaused", true)
+
+	local pitFloor = arena:FindFirstChild("PitFloor")
+	local centerPad = pitFloor and pitFloor:FindFirstChild("CenterPad")
+	local centerPos = if centerPad and centerPad:IsA("BasePart") then centerPad.Position else Vector3.zero
+	jackpotWaddleOrigin = centerPos + Vector3.new(0, 4.5, 0)
+
+	local templateFolder = ServerStorage:FindFirstChild("AssetPlaceholders")
+	local template = templateFolder and templateFolder:FindFirstChild("WaddlingPinata")
+	if template and template:IsA("Model") then
+		jackpotModel = template:Clone()
+	else
+		jackpotModel = Instance.new("Model")
+		local fallback = Instance.new("Part")
+		fallback.Name = "GoldBandedBody"
+		fallback.Size = Vector3.new(6, 8, 6)
+		fallback.Shape = Enum.PartType.Ball
+		fallback.Parent = jackpotModel
+	end
 	jackpotModel.Name = "WaddlingPinata"
 	jackpotModel:SetAttribute("JackpotHP", jackpotHp)
+	jackpotModel:SetAttribute("PinataBaseHP", GameConfig.JackpotRound.PinataBaseHP)
+	jackpotModel:PivotTo(CFrame.new(jackpotWaddleOrigin))
 	jackpotModel.Parent = Workspace
-	local pinata = Instance.new("Part")
-	pinata.Name = "GoldBandedPinata"
-	pinata.Shape = Enum.PartType.Ball
-	pinata.Size = Vector3.new(6, 8, 6)
-	pinata.CFrame = CFrame.new(jackpotWaddleOrigin)
+
+	local pinataInstance = jackpotModel:FindFirstChild("GoldBandedBody", true)
+	if not pinataInstance or not pinataInstance:IsA("Part") then
+		pinataInstance = jackpotModel:FindFirstChildWhichIsA("Part", true)
+	end
+	assert(pinataInstance and pinataInstance:IsA("Part"), "WaddlingPinata needs a Part")
+	local pinata = pinataInstance :: Part
 	pinata.Anchored = true
+	pinata.CanCollide = true
 	pinata.Color = GameConfig.Palette.VaultGold
 	pinata.Material = Enum.Material.Metal
-	pinata.Parent = jackpotModel
 	jackpotPinata = pinata
 	PitFeedEvent:FireAllClients("JACKPOT!")
+	PACallout:FireAllClients("JACKPOT!")
 	for _, player in ipairs(Players:GetPlayers()) do
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		player:SetAttribute("JackpotAirborne", false)
 		player:SetAttribute("JackpotGround", root ~= nil and player:GetAttribute("OnSkyTray") ~= true)
+	end
+	if jackpotGeyserRing and jackpotGeyserRing:IsA("BasePart") then
+		jackpotGeyserRing.Transparency = 0.15
 	end
 	task.delay(GameConfig.JackpotRound.DurationSec, endJackpot)
 end
@@ -45878,6 +45929,9 @@ local function bankPlayerLoot(player: Player, viaPod: boolean)
 			local hotCount = ((player:GetAttribute("HotLaunchCount") :: number?) or 0) + 1
 			player:SetAttribute("HotLaunchCount", hotCount)
 			clamped = hotCount % GameConfig.Wave.ClampEveryHotWaves == 0
+			if clamped then
+				player:SetAttribute("BrassClampLocked", true)
+			end
 			local nextStreak = ((player:GetAttribute("RunStreak") :: number?) or 0) + 1
 			player:SetAttribute("RunStreak", nextStreak)
 			player:SetAttribute("RunStreakMult", GameConfig.GetRunStreakMult(nextStreak))
@@ -46102,6 +46156,7 @@ RunService.Heartbeat:Connect(function()
 			elseif #occupants == 1 then
 				local occ = occupants[1]
 				local heat = (occ:GetAttribute("Heat") :: number?) or 0
+				local sealDuration = if occ:GetAttribute("EquippedCoreMod") == "QuickSeal" then GameConfig.Arena.ExtractSealQuickModSec else GameConfig.Arena.ExtractSealDurationSec
 				if not GameConfig.Arena.PodAccessRequiresMinHeat then
 					ps.contested = false
 					if ps.sealingPlayer ~= occ then
@@ -46110,8 +46165,8 @@ RunService.Heartbeat:Connect(function()
 					end
 					local elapsed = now - ps.sealStartAt
 					local tierLabel = if heat >= GameConfig.Arena.HotLaunchHeatThreshold then "HOT LAUNCH" elseif heat >= GameConfig.Arena.WarmBailHeatThreshold then "WARM BAIL" else "COLD BAIL"
-					updatePodVisual(ps, true, string.format("%s • SEALING %.1fs", tierLabel, math.max(0, GameConfig.Arena.ExtractSealDurationSec - elapsed)))
-					if elapsed >= GameConfig.Arena.ExtractSealDurationSec then
+					updatePodVisual(ps, true, string.format("%s • SEALING %.1fs", tierLabel, math.max(0, sealDuration - elapsed)))
+					if elapsed >= sealDuration then
 						ps.seatsLeft -= 1
 						ps.sealingPlayer = nil
 						ps.cycleCooldownUntil = now + GameConfig.Arena.PodCycleSec
@@ -46133,8 +46188,8 @@ RunService.Heartbeat:Connect(function()
 						ps.sealStartAt = now
 					end
 					local elapsed = now - ps.sealStartAt
-					updatePodVisual(ps, true, string.format("SEALING %.1fs", math.max(0, GameConfig.Arena.ExtractSealDurationSec - elapsed)))
-					if elapsed >= GameConfig.Arena.ExtractSealDurationSec then
+					updatePodVisual(ps, true, string.format("SEALING %.1fs", math.max(0, sealDuration - elapsed)))
+					if elapsed >= sealDuration then
 						ps.seatsLeft -= 1
 						ps.sealingPlayer = nil
 						ps.cycleCooldownUntil = now + GameConfig.Arena.PodCycleSec
@@ -46153,7 +46208,9 @@ end)
 
 local function startSlingWindow(player: Player)
 	local duration = GameConfig.JackpotRound.MagSlingWindowSec
-	jackpotSlingEndsAt[player] = os.clock() + duration
+	local startedAt = os.clock()
+	jackpotSlingStartsAt[player] = startedAt
+	jackpotSlingEndsAt[player] = startedAt + duration
 	HitFeedback:FireClient(player, "SlingWindow", Workspace:GetServerTimeNow(), duration, GameConfig.JackpotRound.MagSlingSweetSpotRatio)
 end
 
@@ -46193,12 +46250,24 @@ JackpotWhack.OnServerEvent:Connect(function(player: Player)
 	end
 	HitFeedback:FireClient(player, "JackpotWhack", jackpotHp)
 	if jackpotHp == 0 then
+		Workspace:SetAttribute("JackpotGeyserActive", true)
+		if jackpotGeyserRing and jackpotGeyserRing:IsA("BasePart") then
+			jackpotGeyserRing.Transparency = 0.05
+			TweenService:Create(jackpotGeyserRing, TweenInfo.new(0.8), { Transparency = 0.75 }):Play()
+		end
+		for index = 1, 8 do
+			local angle = index * math.pi * 0.25
+			spawnLootOrb("AlloyShard", hitPosition + Vector3.new(math.cos(angle) * 4, 2, math.sin(angle) * 4), Vector3.new(math.cos(angle) * 18, 22, math.sin(angle) * 18))
+		end
+		spawnLootOrb("VaultCore", hitPosition + Vector3.new(0, 3, 0), Vector3.new(0, 28, 0))
+		spawnLootOrb("Material", hitPosition + Vector3.new(0, 2, -3), Vector3.new(0, 18, -5), "Brass")
 		for _, target in ipairs(Players:GetPlayers()) do
 			local targetRoot = target.Character and target.Character:FindFirstChild("HumanoidRootPart")
 			if targetRoot and targetRoot:IsA("BasePart") and target:GetAttribute("OnSkyTray") ~= true then
 				target:SetAttribute("JackpotGround", false)
 				target:SetAttribute("JackpotAirborne", true)
-				targetRoot.AssemblyLinearVelocity = Vector3.new(0, GameConfig.JackpotRound.GeyserLaunchHeightStuds, 0)
+				local geyserVelocity = math.sqrt(2 * Workspace.Gravity * GameConfig.JackpotRound.GeyserLaunchHeightStuds)
+				targetRoot.AssemblyLinearVelocity = Vector3.new(0, geyserVelocity, 0)
 				startSlingWindow(target)
 			end
 		end
@@ -46220,8 +46289,17 @@ RequestMagSling.OnServerEvent:Connect(function(player: Player, targetOwnerUserId
 		rejectStudio(player, "MAG-SLING", "character unavailable")
 		return
 	end
+
+	local now = os.clock()
+	local startedAt = jackpotSlingStartsAt[player] or 0
+	local duration = GameConfig.JackpotRound.MagSlingWindowSec
 	local deadline = jackpotSlingEndsAt[player] or 0
-	if os.clock() <= deadline then
+	local progress = if startedAt > 0 then math.clamp((now - startedAt) / duration, 0, 1) else 1
+	local sweetStart = (1 - GameConfig.JackpotRound.MagSlingSweetSpotRatio) * 0.5
+	local sweetEnd = 1 - sweetStart
+	local onTime = startedAt > 0 and now <= deadline and progress >= sweetStart and progress <= sweetEnd
+
+	if onTime then
 		local trays = Workspace:FindFirstChild("SkyTrays")
 		local tray = trays and trays:FindFirstChild("SkyTray_" .. tostring(player.UserId))
 		local floor = tray and tray:FindFirstChild("GlassTrayFloor")
@@ -46235,14 +46313,20 @@ RequestMagSling.OnServerEvent:Connect(function(player: Player, targetOwnerUserId
 		player:SetAttribute("OnSkyTray", true)
 		player:SetAttribute("TrayHotLaunch", false)
 		player:SetAttribute("TrayWarmLaunch", false)
+		player:SetAttribute("TrayShieldActive", true)
+		jackpotSlingStartsAt[player] = nil
 		jackpotSlingEndsAt[player] = nil
 		player:SetAttribute("AlloyShards", ((player:GetAttribute("AlloyShards") :: number?) or 0) + 250)
+		player:SetAttribute("JackpotBonusHaul", true)
 		HitFeedback:FireClient(player, "Jackpot")
+		PACallout:FireClient(player, "JACKPOT!")
 		PitFeedEvent:FireAllClients("JACKPOT!")
 	else
-		root.AssemblyLinearVelocity = Vector3.new(0, GameConfig.JackpotRound.MistimedBounceHeightStuds, 0)
+		local bounceVelocity = math.sqrt(2 * Workspace.Gravity * GameConfig.JackpotRound.MistimedBounceHeightStuds)
+		root.AssemblyLinearVelocity = Vector3.new(0, bounceVelocity, 0)
 		startSlingWindow(player)
 		HitFeedback:FireClient(player, "BounceRetry")
+		PACallout:FireClient(player, "BOUNCE! TRY AGAIN.")
 	end
 end)
 
@@ -46266,6 +46350,24 @@ if RunService:IsStudio() and GameConfig.StudioSoloTestOverride then
 			setPhase("HotPodWindow")
 		elseif requested == "Jackpot" then
 			startJackpot()
+		elseif requested == "TeleportSkyTray" then
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			local trays = Workspace:FindFirstChild("SkyTrays")
+			local tray = trays and trays:FindFirstChild("SkyTray_" .. tostring(player.UserId))
+			local floor = tray and tray:FindFirstChild("GlassTrayFloor")
+			if root and root:IsA("BasePart") and floor and floor:IsA("BasePart") then
+				root.CFrame = floor.CFrame * CFrame.new(0, 4, 0)
+				root.AssemblyLinearVelocity = Vector3.zero
+				player:SetAttribute("OnSkyTray", true)
+				player:SetAttribute("JackpotAirborne", false)
+				player:SetAttribute("JackpotGround", false)
+				player:SetAttribute("TrayHotLaunch", false)
+				player:SetAttribute("TrayWarmLaunch", false)
+				player:SetAttribute("TrayShieldActive", true)
+				HitFeedback:FireClient(player, "StudioDebug", "TeleportSkyTray")
+			else
+				rejectStudio(player, "TELEPORT SKY TRAY", "tray floor unavailable")
+			end
 		elseif requested == "DropAndCrack" then
 			transitionPending = false
 			waveElapsed = 0
@@ -46317,6 +46419,7 @@ if RunService:IsStudio() and GameConfig.StudioSoloTestOverride then
 end
 Players.PlayerRemoving:Connect(function(player: Player)
 	jackpotWhackCooldown[player] = nil
+	jackpotSlingStartsAt[player] = nil
 	jackpotSlingEndsAt[player] = nil
 end)
 
@@ -46326,6 +46429,8 @@ Players.PlayerAdded:Connect(function(p: Player)
 	p:SetAttribute("BankedScore", 0)
 	p:SetAttribute("AlloyShards", 0)
 	p:SetAttribute("CarryingRubble", false)
+	p:SetAttribute("JackpotGround", false)
+	p:SetAttribute("JackpotAirborne", false)
 end)
 for _, p in ipairs(Players:GetPlayers()) do
 	p:SetAttribute("CarriedCores", 0)
@@ -46333,6 +46438,8 @@ for _, p in ipairs(Players:GetPlayers()) do
 	p:SetAttribute("BankedScore", 0)
 	p:SetAttribute("AlloyShards", 0)
 	p:SetAttribute("CarryingRubble", false)
+	p:SetAttribute("JackpotGround", false)
+	p:SetAttribute("JackpotAirborne", false)
 end
 
 StrutsChangedSig.Event:Connect(function(intact: number, total: number)
@@ -48448,6 +48555,7 @@ return table.freeze(LootService)
 				<ProtectedString name="Source"><![CDATA[--!strict
 
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 local TweenService = game:GetService("TweenService")
@@ -48463,8 +48571,10 @@ local MeteorDiveLandedSig = Signals:WaitForChild("MeteorDiveLanded") :: Bindable
 local PhaseChangedSig = Signals:WaitForChild("PhaseChanged") :: BindableEvent
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local RequestMeteorDive = Remotes:WaitForChild("RequestMeteorDive") :: RemoteEvent
+local RequestWinchCashOut = Remotes:WaitForChild("RequestWinchCashOut") :: RemoteEvent
 local RequestDropChargeAction = Remotes:WaitForChild("RequestDropChargeAction") :: RemoteEvent
 local HitFeedback = Remotes:WaitForChild("HitFeedback") :: RemoteEvent
+local PACallout = Remotes:WaitForChild("PACallout") :: RemoteEvent
 
 local traysFolder = Workspace:FindFirstChild("SkyTrays") :: Folder?
 if not traysFolder then
@@ -48477,6 +48587,10 @@ local traySlots: { [Player]: number } = {}
 local trayModels: { [Player]: Model } = {}
 local trayItems: { [Player]: { Part } } = {}
 local trayPlatforms: { [Player]: Part } = {}
+local trayCacheParts: { [Player]: Part } = {}
+local trayLandingAt: { [Player]: number } = {}
+local trayShieldUntil: { [Player]: number } = {}
+local trayEjectLocks: { [Player]: number } = {}
 local diveLocks: { [Player]: number } = {}
 local dropTokens: { [Player]: number } = {}
 local currentWave = 0
@@ -48576,6 +48690,29 @@ local function createTray(player: Player): Model
 	cache.Material = Enum.Material.Neon
 	cache.Color = GameConfig.Palette.FurnaceAmber
 	cache.Parent = model
+	cache:SetAttribute("UnsecuredLootCount", 0)
+	cache:SetAttribute("TrayShieldDecaySec", GameConfig.SkyObbyAndMutation.TrayShieldDecaySec)
+	local cacheBillboard = Instance.new("BillboardGui")
+	cacheBillboard.Name = "HotCacheLabel"
+	cacheBillboard.Size = UDim2.fromOffset(120, 28)
+	cacheBillboard.StudsOffset = Vector3.new(0, 2.4, 0)
+	cacheBillboard.AlwaysOnTop = true
+	cacheBillboard.Adornee = cache
+	cacheBillboard.Parent = model
+	local cacheLabel = Instance.new("TextLabel")
+	cacheLabel.Name = "Label"
+	cacheLabel.Size = UDim2.fromScale(1, 1)
+	cacheLabel.BackgroundColor3 = GameConfig.Palette.Basalt
+	cacheLabel.BackgroundTransparency = 0.15
+	cacheLabel.Font = Enum.Font.GothamBlack
+	cacheLabel.TextScaled = true
+	cacheLabel.TextColor3 = GameConfig.Palette.FurnaceAmber
+	cacheLabel.Text = "HOT CACHE 0"
+	cacheLabel.Parent = cacheBillboard
+	local cacheCorner = Instance.new("UICorner")
+	cacheCorner.CornerRadius = UDim.new(0.22, 0)
+	cacheCorner.Parent = cacheLabel
+	trayCacheParts[player] = cache
 
 	local hatch = Instance.new("Part")
 	hatch.Name = "CenterDiveHatch"
@@ -48607,6 +48744,52 @@ local function createTray(player: Player): Model
 	trayModels[player] = model
 	trayItems[player] = trayItems[player] or {}
 	return model
+end
+
+local function updateTrayVisual(player: Player)
+	local cache = trayCacheParts[player]
+	local model = trayModels[player]
+	if cache then
+		local count = #(trayItems[player] or {})
+		cache:SetAttribute("UnsecuredLootCount", count)
+		cache.Transparency = if count > 0 then 0.05 else 0.42
+		cache.Color = if count > 0 then GameConfig.Palette.FurnaceAmber else GameConfig.Palette.Slate
+		local light = cache:FindFirstChild("CacheLight")
+		if light and light:IsA("PointLight") then
+			light.Brightness = if count > 0 then 2.5 else 0.5
+		elseif count > 0 then
+			local newLight = Instance.new("PointLight")
+			newLight.Name = "CacheLight"
+			newLight.Color = GameConfig.Palette.FurnaceAmber
+			newLight.Brightness = 2.5
+			newLight.Range = 12
+			newLight.Parent = cache
+		end
+		local billboard = model and model:FindFirstChild("HotCacheLabel")
+		local label = billboard and billboard:FindFirstChild("Label")
+		if label and label:IsA("TextLabel") then
+			label.Text = string.format("HOT CACHE %d", count)
+			label.TextColor3 = if count > 0 then GameConfig.Palette.FurnaceAmber else GameConfig.Palette.Sandstone
+		end
+	end
+	local clamp = model and model:FindFirstChild("BrassClamp")
+	if clamp and clamp:IsA("Part") then
+		local locked = player:GetAttribute("BrassClampLocked") == true
+		clamp:SetAttribute("Locked", locked)
+		clamp.Color = if locked then GameConfig.Palette.DangerCrimson else GameConfig.Palette.SatinBrass
+		clamp.Material = if locked then Enum.Material.Neon else Enum.Material.Metal
+		local light = clamp:FindFirstChild("ClampLight")
+		if light and light:IsA("PointLight") then
+			light.Brightness = if locked then 3 else 0.7
+		elseif locked then
+			local newLight = Instance.new("PointLight")
+			newLight.Name = "ClampLight"
+			newLight.Color = GameConfig.Palette.DangerCrimson
+			newLight.Brightness = 3
+			newLight.Range = 10
+			newLight.Parent = clamp
+		end
+	end
 end
 
 local function setRigVisible(player: Player, visible: boolean, duration: number)
@@ -48725,6 +48908,7 @@ local function moveLootToTray(player: Player, model: Model)
 		end
 	end
 	trayItems[player] = list
+	updateTrayVisual(player)
 end
 
 local function bankTrayItems(player: Player)
@@ -48740,6 +48924,7 @@ local function bankTrayItems(player: Player)
 		end
 	end
 	trayItems[player] = {}
+	updateTrayVisual(player)
 	local heat = (player:GetAttribute("Heat") :: number?) or 0
 	local streak = (player:GetAttribute("RunStreak") :: number?) or 0
 	local multiplier = GameConfig.GetTemperTier(heat).Mult * GameConfig.GetRunStreakMult(streak)
@@ -48758,7 +48943,11 @@ local function cashOut(player: Player, slot: number)
 	player:SetAttribute("Overpressurized", false)
 	player:SetAttribute("OnSkyTray", false)
 	player:SetAttribute("InWinchAscent", true)
+	trayLandingAt[player] = nil
+	trayShieldUntil[player] = nil
+	player:SetAttribute("TrayShieldActive", false)
 	setRigVisible(player, false, GameConfig.GyroSuitVisuals.SuitDeMergeSec)
+	PACallout:FireAllClients("CLEAN GETAWAY.")
 
 	task.delay(1.6, function()
 		if not player.Parent then return end
@@ -48786,6 +48975,13 @@ WinchCashOutSig.Event:Connect(function(player: any, slot: any)
 	end
 end)
 
+RequestWinchCashOut.OnServerEvent:Connect(function(player: Player)
+	local slot = traySlots[player]
+	if type(slot) == "number" then
+		cashOut(player, slot)
+	end
+end)
+
 PodExtractSuccessSig.Event:Connect(function(player: any, hotLaunch: any, clamped: any, warmLaunch: any)
 	if typeof(player) ~= "Instance" or not player:IsA("Player") or type(hotLaunch) ~= "boolean" then return end
 	local model = createTray(player)
@@ -48795,7 +48991,11 @@ PodExtractSuccessSig.Event:Connect(function(player: any, hotLaunch: any, clamped
 	player:SetAttribute("OnSkyTray", true)
 	player:SetAttribute("TrayHotLaunch", hotLaunch)
 	player:SetAttribute("TrayWarmLaunch", warmLaunch == true)
+	trayLandingAt[player] = os.clock()
+	trayShieldUntil[player] = trayLandingAt[player] + GameConfig.SkyObbyAndMutation.TrayShieldDecaySec
+	player:SetAttribute("TrayShieldActive", true)
 	moveLootToTray(player, model)
+	updateTrayVisual(player)
 	if clamped == true then bankTrayItems(player) end
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -48809,30 +49009,46 @@ PodExtractSuccessSig.Event:Connect(function(player: any, hotLaunch: any, clamped
 	if prompt and prompt:IsA("ProximityPrompt") then prompt.Enabled = true end
 end)
 
-RequestMeteorDive.OnServerEvent:Connect(function(player: Player)
+local function performMeteorDive(player: Player, bypassCooldown: boolean?): boolean
 	local now = os.clock()
 	if player:GetAttribute("OnSkyTray") ~= true then
-		rejectStudio(player, "METEOR DIVE", "player is not on a Sky Tray")
-		return
+		if not bypassCooldown then rejectStudio(player, "METEOR DIVE", "player is not on a Sky Tray") end
+		return false
 	end
-	if now < (diveLocks[player] or 0) then
+	if not bypassCooldown and now < (diveLocks[player] or 0) then
 		rejectStudio(player, "METEOR DIVE", "cooldown")
-		return
+		return false
 	end
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if not root or not root:IsA("BasePart") then
 		rejectStudio(player, "METEOR DIVE", "character unavailable")
-		return
+		return false
 	end
 	if not character:FindFirstChild("FurnacePufferRig") then
 		rejectStudio(player, "METEOR DIVE", "suit not merged")
-		return
+		return false
 	end
 	diveLocks[player] = now + 2
 
+	local tray = trayModels[player]
+	local hatch = tray and tray:FindFirstChild("CenterDiveHatch")
+	local monolith = Workspace:FindFirstChild("ActiveMonolith")
+	local targetPos = if monolith and monolith:IsA("Model") then monolith:GetPivot().Position else Vector3.zero
+	local hawkTarget = player:GetAttribute("HawkDiveTarget")
+	if typeof(hawkTarget) == "Vector3" then
+		targetPos = hawkTarget
+	elseif player:GetAttribute("Overpressurized") == true then
+		local reticle = root:FindFirstChild("HawkDiveReticle")
+		if reticle and reticle:IsA("BillboardGui") and reticle.Adornee and reticle.Adornee:IsA("BasePart") then
+			targetPos = reticle.Adornee.Position
+		end
+	end
+
 	player:SetAttribute("OnSkyTray", false)
 	player:SetAttribute("Overpressurized", false)
+	player:SetAttribute("TrayShieldActive", false)
+	player:SetAttribute("InMeteorDive", true)
 	local hotReEntry = player:GetAttribute("TrayHotLaunch") == true
 	local warmReEntry = player:GetAttribute("TrayWarmLaunch") == true
 	if warmReEntry then
@@ -48844,13 +49060,52 @@ RequestMeteorDive.OnServerEvent:Connect(function(player: Player)
 	player:SetAttribute("TrayHotLaunch", false)
 	player:SetAttribute("TrayWarmLaunch", false)
 	setRigVisible(player, true, 0.2)
-	root.CFrame = CFrame.new(0, 148, 0)
+
+	local launchCFrame = if hatch and hatch:IsA("Part")
+		then hatch.CFrame * CFrame.new(0, 17, 0)
+		else CFrame.new(targetPos + Vector3.new(0, GameConfig.Monolith.TargetHeightStuds + 17, 0))
+	root.CFrame = launchCFrame
 	root.AssemblyLinearVelocity = Vector3.new(0, -95, 0)
+	local craterRadius = if hotReEntry
+		then GameConfig.SkyObbyAndMutation.ReEntryMeteorCraterRadius
+		else GameConfig.SkyObbyAndMutation.MeteorDiveCraterRadius
 	task.delay(GameConfig.SkyObbyAndMutation.MeteorDiveDescentSec, function()
 		if player.Parent and root.Parent then
-			MeteorDiveLandedSig:Fire(player, root.Position, GameConfig.SkyObbyAndMutation.ReEntryMeteorCraterRadius)
+			player:SetAttribute("InMeteorDive", false)
+			MeteorDiveLandedSig:Fire(player, targetPos, craterRadius)
 		end
 	end)
+	return true
+end
+
+RequestMeteorDive.OnServerEvent:Connect(function(player: Player)
+	performMeteorDive(player, false)
+end)
+
+RunService.Heartbeat:Connect(function()
+	local now = os.clock()
+	for _, player in ipairs(Players:GetPlayers()) do
+		if player:GetAttribute("OnSkyTray") == true and player:GetAttribute("InWinchAscent") ~= true then
+			if not trayLandingAt[player] then
+				trayLandingAt[player] = now
+				trayShieldUntil[player] = now + GameConfig.SkyObbyAndMutation.TrayShieldDecaySec
+				player:SetAttribute("TrayShieldActive", true)
+			end
+			if player:GetAttribute("TrayShieldActive") == true and now >= (trayShieldUntil[player] or 0) then
+				player:SetAttribute("TrayShieldActive", false)
+			end
+			if now >= (trayLandingAt[player] or now) + GameConfig.SkyObbyAndMutation.TrayIdleTimerSec
+				and now >= (trayEjectLocks[player] or 0) then
+				trayEjectLocks[player] = now + 2
+				performMeteorDive(player, true)
+			end
+		else
+			trayLandingAt[player] = nil
+			if player:GetAttribute("TrayShieldActive") == true and player:GetAttribute("InWinchAscent") ~= true then
+				player:SetAttribute("TrayShieldActive", false)
+			end
+		end
+	end
 end)
 
 PhaseChangedSig.Event:Connect(function(phase: any)
@@ -48895,6 +49150,8 @@ local function setupPlayer(player: Player)
 	player:SetAttribute("InWinchAscent", false)
 	player:SetAttribute("Overpressurized", false)
 	player:SetAttribute("HotLaunchCount", player:GetAttribute("HotLaunchCount") or 0)
+	player:SetAttribute("BrassClampLocked", player:GetAttribute("BrassClampLocked") == true)
+	player:SetAttribute("TrayShieldActive", false)
 	player:SetAttribute("InDropChute", false)
 	player:SetAttribute("RibbonCheckedIn", false)
 	player:SetAttribute("DropChargeUsed", false)
@@ -48959,6 +49216,10 @@ Players.PlayerRemoving:Connect(function(player: Player)
 	trayModels[player] = nil
 	trayItems[player] = nil
 	trayPlatforms[player] = nil
+	trayCacheParts[player] = nil
+	trayLandingAt[player] = nil
+	trayShieldUntil[player] = nil
+	trayEjectLocks[player] = nil
 	diveLocks[player] = nil
 	dropTokens[player] = nil
 end)
