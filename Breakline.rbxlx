@@ -132,27 +132,27 @@
 		<Item class="Camera" referent="RBX1DC4E043F8914BF7A6731F989B286EAA">
 			<Properties>
 				<CoordinateFrame name="CFrame">
-					<X>-637.432983</X>
-					<Y>174.098541</Y>
-					<Z>226.878494</Z>
-					<R00>-0</R00>
-					<R01>-0</R01>
-					<R02>-1</R02>
+					<X>9.90728188</X>
+					<Y>91.5092621</Y>
+					<Z>280.148041</Z>
+					<R00>1</R00>
+					<R01>0</R01>
+					<R02>-0</R02>
 					<R10>-0</R10>
 					<R11>1</R11>
 					<R12>-0</R12>
-					<R20>1</R20>
+					<R20>-0</R20>
 					<R21>0</R21>
-					<R22>-0</R22>
+					<R22>1</R22>
 				</CoordinateFrame>
 				<Ref name="CameraSubject">null</Ref>
 				<token name="CameraType">0</token>
 				<float name="FieldOfView">70</float>
 				<token name="FieldOfViewMode">0</token>
 				<CoordinateFrame name="Focus">
-					<X>-635.156067</X>
-					<Y>174.098541</Y>
-					<Z>226.878494</Z>
+					<X>9.90728188</X>
+					<Y>91.5092621</Y>
+					<Z>277.871124</Z>
 					<R00>1</R00>
 					<R01>0</R01>
 					<R02>0</R02>
@@ -39588,6 +39588,8 @@ local remotesFolder = ReplicatedStorage:WaitForChild("Remotes", 10) :: Folder
 local PitStateBroadcast = remotesFolder:WaitForChild("PitStateBroadcast", 10) :: RemoteEvent
 local HitFeedback = remotesFolder:WaitForChild("HitFeedback", 10) :: RemoteEvent
 local PitFeedEvent = remotesFolder:WaitForChild("PitFeedEvent", 10) :: RemoteEvent
+local PACallout = remotesFolder:WaitForChild("PACallout", 10) :: RemoteEvent
+local RequestMicroPerk = remotesFolder:WaitForChild("RequestMicroPerk", 10) :: RemoteEvent
 
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui", 10) :: PlayerGui
@@ -39803,6 +39805,7 @@ local function openMicroPerkStrip()
 	task.delay(GameConfig.Wave.MicroPerkDisplaySec, function()
 		if perkToken == myToken and perkStrip.Visible then
 			perkStrip.Visible = false
+			RequestMicroPerk:FireServer(perkChoices[2].id)
 			showFeed("PERK AUTO-PICKED: " .. perkChoices[2].label, perkChoices[2].color)
 		end
 	end)
@@ -39825,8 +39828,9 @@ for idx, info in ipairs(perkChoices) do
 	addStroke(btn, info.color, 2, 0.15)
 	btn.Activated:Connect(function()
 		perkToken += 1
-		perkStrip.Visible = false
-		showFeed("PERK PICKED: " .. info.label, info.color)
+	perkStrip.Visible = false
+	RequestMicroPerk:FireServer(info.id)
+	showFeed("PERK PICKED: " .. info.label, info.color)
 	end)
 end
 
@@ -40043,6 +40047,11 @@ end)
 
 PitFeedEvent.OnClientEvent:Connect(function(msg: any)
 	showFeed(tostring(msg), GameConfig.Palette.KeystoneWhiteGold)
+end)
+
+PACallout.OnClientEvent:Connect(function(msg: any)
+	showFeed(tostring(msg), GameConfig.Palette.KeystoneWhiteGold)
+	pulseFlare(GameConfig.Palette.VaultGold, 0.42)
 end)
 
 HitFeedback.OnClientEvent:Connect(function(kind: any, a: any)
@@ -40611,6 +40620,126 @@ end)
 					<int64 name="SourceAssetId">-1</int64>
 					<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
 					<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000212f</UniqueId>
+				</Properties>
+			</Item>
+			<Item class="LocalScript" referent="RBX83E8C04F562446B885AF234C3412849B">
+				<Properties>
+					<ProtectedString name="Source"><![CDATA[--!strict
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local GuiService = game:GetService("GuiService")
+
+local player = Players.LocalPlayer
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local shopRemote = remotes:WaitForChild("RequestShopAction") :: RemoteEvent
+
+local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
+local existing = playerGui:FindFirstChild("BreaklineLoadoutShop")
+if existing then existing:Destroy() end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "BreaklineLoadoutShop"
+gui.ResetOnSpawn = false
+gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+gui.Enabled = false
+gui.Parent = playerGui
+
+local panel = Instance.new("Frame")
+panel.Name = "ShopPanel"
+panel.AnchorPoint = Vector2.new(0.5, 0.5)
+panel.Position = UDim2.fromScale(0.5, 0.5)
+panel.Size = UDim2.fromScale(0.58, 0.62)
+panel.BackgroundColor3 = Color3.fromHex("#181513")
+panel.BackgroundTransparency = 0.08
+panel.Parent = gui
+Instance.new("UICorner", panel).CornerRadius = UDim.new(0.04, 0)
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0.12, 0)
+title.BackgroundTransparency = 1
+title.Font = Enum.Font.GothamBlack
+title.TextScaled = true
+title.TextColor3 = Color3.fromHex("#FFB703")
+title.Text = "ALLOY LOADOUT"
+title.Parent = panel
+
+local sections = {
+	{ name = "Rig", y = 0.16, items = { "Pilebunker", "ShockRam", "SeismicBoots", "MagClaw" } },
+	{ name = "Core Mod", y = 0.48, items = { "ShrapnelToss", "ArmorPierce", "QuickSeal", "OverclockCore", "QuickVent", "VaultMagnet" } },
+}
+
+for _, section in ipairs(sections) do
+	local label = Instance.new("TextLabel")
+	label.Position = UDim2.fromScale(0.04, section.y)
+	label.Size = UDim2.fromScale(0.92, 0.08)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.GothamBold
+	label.TextScaled = true
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.TextColor3 = Color3.fromHex("#E6DEC8")
+	label.Text = section.name
+	label.Parent = panel
+	for i, item in ipairs(section.items) do
+		local button = Instance.new("TextButton")
+		button.Name = item
+		button.Position = UDim2.fromScale(0.04 + ((i - 1) % 3) * 0.31, section.y + 0.10 + math.floor((i - 1) / 3) * 0.14)
+		button.Size = UDim2.fromScale(0.28, 0.10)
+		button.BackgroundColor3 = Color3.fromHex("#2A2522")
+		button.Font = Enum.Font.GothamBold
+		button.TextScaled = true
+		button.TextColor3 = Color3.fromHex("#FFB703")
+		button.Text = item .. "  " .. (section.name == "Rig" and "100A" or "75A")
+		button.Parent = panel
+		Instance.new("UICorner", button).CornerRadius = UDim.new(0.18, 0)
+		button.Activated:Connect(function()
+			shopRemote:FireServer(section.name == "Rig" and "rig" or "mod", item)
+		end)
+	end
+end
+
+local close = Instance.new("TextButton")
+close.Name = "Close"
+close.AnchorPoint = Vector2.new(1, 0)
+close.Position = UDim2.new(1, -8, 0, 8)
+close.Size = UDim2.fromOffset(44, 44)
+close.BackgroundColor3 = Color3.fromHex("#E53935")
+close.Font = Enum.Font.GothamBlack
+close.TextScaled = true
+close.TextColor3 = Color3.new(1, 1, 1)
+close.Text = "X"
+close.Parent = panel
+close.Activated:Connect(function() gui.Enabled = false end)
+
+local toggle = Instance.new("TextButton")
+toggle.Name = "LoadoutToggle"
+toggle.AnchorPoint = Vector2.new(1, 1)
+toggle.Position = UDim2.new(1, -18, 1, -18)
+toggle.Size = UDim2.fromOffset(150, 44)
+toggle.BackgroundColor3 = Color3.fromHex("#181513")
+toggle.BackgroundTransparency = 0.08
+toggle.Font = Enum.Font.GothamBlack
+toggle.TextScaled = true
+toggle.TextColor3 = Color3.fromHex("#FFB703")
+toggle.Text = "LOADOUT"
+toggle.Parent = gui
+Instance.new("UICorner", toggle).CornerRadius = UDim.new(0.25, 0)
+toggle.Activated:Connect(function() gui.Enabled = not gui.Enabled end)
+
+return nil
+]]></ProtectedString>
+					<bool name="Disabled">false</bool>
+					<Content name="LinkedSource"><null></null></Content>
+					<token name="RunContext">0</token>
+					<string name="ScriptGuid">{5648E051-1851-4C79-8318-B9D1560EDB4D}</string>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+					<string name="Name">LoadoutShop</string>
+					<BinaryString name="SerializedOverrides"></BinaryString>
+					<int64 name="SourceAssetId">-1</int64>
+					<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+					<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000c089</UniqueId>
 				</Properties>
 			</Item>
 		</Item>
@@ -41430,6 +41559,21 @@ GameConfig.Geodes = {
 	MaxCarriedPerWave = 1,
 }
 
+GameConfig.Loadouts = {
+	Rigs = { "Pilebunker", "ShockRam", "SeismicBoots", "MagClaw" },
+	CoreMods = { "ShrapnelToss", "ArmorPierce", "QuickSeal", "OverclockCore", "QuickVent", "VaultMagnet" },
+	RigCostAlloy = 100,
+	CoreModCostAlloy = 75,
+}
+
+GameConfig.Monetization = {
+	DoubleAlloyPass = { ProductId = 0, PriceRobux = 299 },
+	CyberScrapperPack = { ProductId = 0, PriceRobux = 199 },
+	VoidBasaltPack = { ProductId = 0, PriceRobux = 249 },
+	ApexFinisherPack = { ProductId = 0, PriceRobux = 149 },
+	TrophyRackPlus = { ProductId = 0, PriceRobux = 99 },
+}
+
 GameConfig.Anomalies = {
 	OverdriveDurationSec = 9.0,
 	MaxOverdrivesPerWave = 2,
@@ -41719,6 +41863,136 @@ return table.freeze(GameConfig)
 					<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e00004023</UniqueId>
 				</Properties>
 			</Item>
+			<Item class="RemoteEvent" referent="RBXE2B228E86863430885361562A2827AD8">
+				<Properties>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+					<string name="Name">PACallout</string>
+					<BinaryString name="SerializedOverrides"></BinaryString>
+					<int64 name="SourceAssetId">-1</int64>
+					<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+					<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000bff1</UniqueId>
+				</Properties>
+			</Item>
+			<Item class="RemoteEvent" referent="RBX78560F0C5E78414A92BE2E251F366E9E">
+				<Properties>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+					<string name="Name">RequestPACallout</string>
+					<BinaryString name="SerializedOverrides"></BinaryString>
+					<int64 name="SourceAssetId">-1</int64>
+					<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+					<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000bff2</UniqueId>
+				</Properties>
+			</Item>
+			<Item class="RemoteEvent" referent="RBXC9EE834144F245F791EAF97FA9EED702">
+				<Properties>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+					<string name="Name">RequestMicroPerk</string>
+					<BinaryString name="SerializedOverrides"></BinaryString>
+					<int64 name="SourceAssetId">-1</int64>
+					<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+					<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000bff3</UniqueId>
+				</Properties>
+			</Item>
+			<Item class="RemoteEvent" referent="RBX2857DB5A0D864381A38B5C57BE953F05">
+				<Properties>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+					<string name="Name">RequestOverdrive</string>
+					<BinaryString name="SerializedOverrides"></BinaryString>
+					<int64 name="SourceAssetId">-1</int64>
+					<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+					<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000bff4</UniqueId>
+				</Properties>
+			</Item>
+			<Item class="RemoteEvent" referent="RBX3ECF10FF05444549ABF70257446ADEE2">
+				<Properties>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+					<string name="Name">RequestShopAction</string>
+					<BinaryString name="SerializedOverrides"></BinaryString>
+					<int64 name="SourceAssetId">-1</int64>
+					<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+					<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000bff5</UniqueId>
+				</Properties>
+			</Item>
+			<Item class="RemoteEvent" referent="RBX8788504A26ED4629BA700D3781ED5B52">
+				<Properties>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+					<string name="Name">RequestDataRefresh</string>
+					<BinaryString name="SerializedOverrides"></BinaryString>
+					<int64 name="SourceAssetId">-1</int64>
+					<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+					<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000bff6</UniqueId>
+				</Properties>
+			</Item>
+			<Item class="RemoteEvent" referent="RBX323E2E23725F4FDCA1F87921DCB44F05">
+				<Properties>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+					<string name="Name">RequestAnomalyFeed</string>
+					<BinaryString name="SerializedOverrides"></BinaryString>
+					<int64 name="SourceAssetId">-1</int64>
+					<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+					<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000bff7</UniqueId>
+				</Properties>
+			</Item>
+			<Item class="RemoteEvent" referent="RBX2A64250CE95947F7A8999AADE9AF1A42">
+				<Properties>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+					<string name="Name">RequestGeodeOpen</string>
+					<BinaryString name="SerializedOverrides"></BinaryString>
+					<int64 name="SourceAssetId">-1</int64>
+					<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+					<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000bff8</UniqueId>
+				</Properties>
+			</Item>
+			<Item class="RemoteEvent" referent="RBX27F90D252AF841E3927CA9DDC257C270">
+				<Properties>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+					<string name="Name">RequestBreachTest</string>
+					<BinaryString name="SerializedOverrides"></BinaryString>
+					<int64 name="SourceAssetId">-1</int64>
+					<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+					<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000bff9</UniqueId>
+				</Properties>
+			</Item>
+			<Item class="RemoteEvent" referent="RBXA77F87750C1C4AD198F20BAB91B106D7">
+				<Properties>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+					<string name="Name">RequestCanisterFire</string>
+					<BinaryString name="SerializedOverrides"></BinaryString>
+					<int64 name="SourceAssetId">-1</int64>
+					<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+					<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000bffa</UniqueId>
+				</Properties>
+			</Item>
 		</Item>
 	</Item>
 	<Item class="ServerScriptService" referent="RBX57C8BE89D9B84BA6B1EEAF2AFDB4BD4C">
@@ -41998,7 +42272,7 @@ end
 local function triggerFuseBlown(player: Player, st: FighterState, pushDir: Vector3?, dropLoot: boolean?)
 	local now = os.clock()
 	if now < st.fuseBlownUntil then return end
-	local dur = GameConfig.Player.FuseBlownDurationSec
+	local dur = if player:GetAttribute("QuickVentActive") == true then GameConfig.Player.QuickVentFuseBlownSec else GameConfig.Player.FuseBlownDurationSec
 	st.fuseBlownUntil = now + dur
 	st.hp = 0
 	st.crossed66 = false
@@ -42067,7 +42341,13 @@ local function applyDamage(victim: Player, dmg: number, pushDir: Vector3?, attac
 	end
 
 	InterruptPickupSig:Fire(victim)
-	st.hp = math.max(0, st.hp - dmg)
+	local adjustedDmg = dmg
+	if victim:GetAttribute("EquippedRig") == "Pilebunker" then adjustedDmg *= 0.85 end
+	if attacker and attacker:GetAttribute("EquippedCoreMod") == "ArmorPierce" then adjustedDmg *= 1.20 end
+	if victim:GetAttribute("EquippedCoreMod") == "QuickSeal" and st.hp / st.maxHp <= 0.66 then
+		st.sparkShieldUntil = math.max(st.sparkShieldUntil, os.clock() + 1.5)
+	end
+	st.hp = math.max(0, st.hp - adjustedDmg)
 	local pct = if st.maxHp > 0 then st.hp / st.maxHp else 0
 
 	-- Threshold spills at 66% and 33% HP (pops 1-2 loose items)
@@ -42932,6 +43212,7 @@ RunService.Heartbeat:Connect(function()
 		for _, item in ipairs(activeLoot) do
 			if item.Parent then
 				local rad = if item:GetAttribute("LootType") == "AlloyShard" then GameConfig.Loot.ShardAutoPickupRadius + 2.5 else 6.5
+				if player:GetAttribute("VaultMagnet") == true then rad = math.max(rad, GameConfig.Loot.VaultMagnetPickupRadius) end
 				local pending = pendingPickups[item]
 				local distance = (item.Position - root.Position).Magnitude
 				if pending and pending.player == player then
@@ -44858,6 +45139,1074 @@ end)
 				<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e00004e12</UniqueId>
 			</Properties>
 		</Item>
+		<Item class="Script" referent="RBXEC3B2F183F5D4B218540B216BB295B5C">
+			<Properties>
+				<ProtectedString name="Source"><![CDATA[--!strict
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+
+local config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local paCallout = remotes:WaitForChild("PACallout") :: RemoteEvent
+local phaseChanged = ServerStorage:WaitForChild("BreaklineSignals"):WaitForChild("PhaseChanged") :: BindableEvent
+
+local calls = {
+	"BREAK. BAG. BAIL.", "SMASH IT!", "DODGE RED!", "DROP IN!",
+	"BANK IT.", "PODS HOT!", "FUSE BLOWN!", "KEYSTONE LIVE.",
+	"BREACH! RUN.", "CLEAN GETAWAY.",
+}
+
+local lastCallAt: {[string]: number} = {}
+local callPriorities: {[string]: number} = {}
+
+local function dispatchCall(text: string)
+	local now = os.clock()
+	local key = text
+	if now - (lastCallAt[key] or 0) < 1.2 then return end
+	lastCallAt[key] = now
+	paCallout:FireAllClients(text)
+end
+
+local sanctuary = Workspace:FindFirstChild("SanctuaryReturnPad") :: Model?
+if not sanctuary then
+	sanctuary = Instance.new("Model")
+	sanctuary.Name = "SanctuaryReturnPad"
+	sanctuary.Parent = Workspace
+	local deck = Instance.new("Part")
+	deck.Name = "ReturnPadDeck"
+	deck.Size = Vector3.new(28, 1, 28)
+	deck.CFrame = CFrame.new(0, 125, -110)
+	deck.Anchored = true
+	deck.Color = config.Palette.CoolingSteam
+	deck.Material = Enum.Material.Glass
+	deck.Parent = sanctuary
+end
+
+local deck = sanctuary:FindFirstChild("ReturnPadDeck") :: BasePart?
+if deck and deck:IsA("BasePart") then
+	deck:SetAttribute("DropDeckMinus22Deg", true)
+	local ribbon = Instance.new("Part")
+	ribbon.Name = "CheckInRibbon"
+	ribbon.Size = Vector3.new(14, 0.35, 3)
+	ribbon.CFrame = deck.CFrame * CFrame.new(0, 2.5, -9) * CFrame.Angles(0, 0, math.rad(-22))
+	ribbon.Anchored = true
+	ribbon.CanTouch = true
+	ribbon.Material = Enum.Material.Glass
+	ribbon.Transparency = 0.18
+	ribbon.Color = config.Palette.AmberPulse
+	ribbon.Parent = sanctuary
+
+	local laneNames = { "Bronze", "Silver", "Gold" }
+	for i, name in ipairs(laneNames) do
+		local lane = Instance.new("Part")
+		lane.Name = "FastDrop" .. name
+		lane.Size = Vector3.new(5, 0.35, 16)
+		lane.CFrame = deck.CFrame * CFrame.new((i - 2) * 6, 0.7, -18)
+		lane.Anchored = true
+		lane.CanTouch = true
+		lane:SetAttribute("DropChargeTier", name)
+		lane.Color = if name == "Gold" then config.Palette.VaultGold elseif name == "Silver" then config.Palette.CoolingSteam else config.Palette.Sandstone
+		lane.Material = Enum.Material.Metal
+		lane.Parent = sanctuary
+	end
+
+	local stencil = Instance.new("Folder")
+	stencil.Name = "SilentStencilWall"
+	stencil.Parent = sanctuary
+	for i, text in ipairs({ "CRACK > BELLY", "FULL BELLY > STEAM", "HATCH > CHECKMARK" }) do
+		local panel = Instance.new("Part")
+		panel.Name = "StencilPanel" .. i
+		panel.Size = Vector3.new(7, 5, 0.25)
+		panel.CFrame = deck.CFrame * CFrame.new((i - 2) * 7.5, 5, -25)
+		panel.Anchored = true
+		panel.CanCollide = false
+		panel.Material = Enum.Material.SmoothPlastic
+		panel.Color = config.Palette.Basalt
+		panel.Parent = stencil
+		local gui = Instance.new("SurfaceGui")
+		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		gui.PixelsPerStud = 25
+		gui.Face = Enum.NormalId.Front
+		gui.Parent = panel
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.fromScale(1, 1)
+		label.BackgroundTransparency = 1
+		label.Font = Enum.Font.GothamBlack
+		label.TextScaled = true
+		label.TextColor3 = config.Palette.KeystoneWhiteGold
+		label.Text = text
+		label.Parent = gui
+	end
+end
+
+local runNumber: {[Player]: number} = {}
+local chargeTier: {[Player]: string} = {}
+
+local function applyTier(player: Player, tier: string)
+	chargeTier[player] = tier
+	local profile = config.ChuteAndDropCharge.DropChargeBuffs[tier]
+	if not profile then return end
+	player:SetAttribute("DropChargeTier", tier)
+	player:SetAttribute("DropChargeUntil", os.clock() + profile.Duration)
+	local heatBonus = profile.BonusHeat or 0
+	player:SetAttribute("Heat", math.min(1, ((player:GetAttribute("Heat") :: number?) or 0) + heatBonus))
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum then
+		if tier == "Silver" then hum.WalkSpeed = hum.WalkSpeed * profile.MoveSpeedBuff end
+		if tier == "Gold" then hum.WalkSpeed = hum.WalkSpeed * (1 + profile.MoveSpeedBuff) end
+	end
+end
+
+for _, player in ipairs(Players:GetPlayers()) do
+	runNumber[player] = 1
+end
+Players.PlayerAdded:Connect(function(player)
+	runNumber[player] = ((player:GetAttribute("RunNumber") :: number?) or 0) + 1
+	player:SetAttribute("RunNumber", runNumber[player])
+	player.CharacterAdded:Connect(function()
+		if runNumber[player] > 1 then
+			local skin = if runNumber[player] % 3 == 0 then "Sandstone Furnace Funnel" elseif runNumber[player] % 3 == 2 then "Supermarket Loading Bay" else "Corporate Elevator"
+			player:SetAttribute("ChuteSkin", skin)
+		end
+	end)
+end)
+
+if deck then
+	local ribbon = sanctuary:FindFirstChild("CheckInRibbon")
+	if ribbon and ribbon:IsA("BasePart") then
+		ribbon.Touched:Connect(function(hit)
+			local hum = hit.Parent and hit.Parent:FindFirstChildOfClass("Humanoid")
+			local player = hum and Players:GetPlayerFromCharacter(hit.Parent)
+			if player then
+				dispatchCall("DROP IN!")
+				player:SetAttribute("RibbonCheckedIn", true)
+			end
+		end)
+	end
+	for _, lane in ipairs(sanctuary:GetChildren()) do
+		if lane:IsA("Part") and lane:GetAttribute("DropChargeTier") then
+			lane.Touched:Connect(function(hit)
+				local player = hit.Parent and Players:GetPlayerFromCharacter(hit.Parent)
+				if player then applyTier(player, tostring(lane:GetAttribute("DropChargeTier"))) end
+			end)
+		end
+	end
+end
+
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local microPerk = remotes:WaitForChild("RequestMicroPerk") :: RemoteEvent
+microPerk.OnServerEvent:Connect(function(player, perkId)
+	local id = tostring(perkId)
+	if id == "DoubleJump" then
+		player:SetAttribute("DoubleJump", true)
+	elseif id == "BigMagnet" or id == "VaultMagnet" then
+		player:SetAttribute("VaultMagnet", true)
+	else
+		player:SetAttribute("SlipDash", true)
+	end
+end)
+
+phaseChanged.Event:Connect(function(phase)
+	if phase == "DropAndCrack" then
+		dispatchCall("BREAK. BAG. BAIL.")
+	elseif phase == "ScrambleAndBank" then
+		dispatchCall("SMASH IT!")
+	elseif phase == "HotPodWindow" then
+		dispatchCall("PODS HOT!")
+	elseif phase == "SuddenDeath" then
+		dispatchCall("FUSE BLOWN!")
+	end
+end)
+
+return nil
+]]></ProtectedString>
+				<bool name="Disabled">false</bool>
+				<Content name="LinkedSource"><null></null></Content>
+				<token name="RunContext">0</token>
+				<string name="ScriptGuid">{87E66943-D785-4599-A484-E7AF91A696C6}</string>
+				<BinaryString name="AttributesSerialize"></BinaryString>
+				<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+				<bool name="DefinesCapabilities">false</bool>
+				<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+				<string name="Name">MilestoneAService</string>
+				<BinaryString name="SerializedOverrides"></BinaryString>
+				<int64 name="SourceAssetId">-1</int64>
+				<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+				<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000c007</UniqueId>
+			</Properties>
+		</Item>
+		<Item class="Script" referent="RBXC3E13B7E7167440B8BB579A68B0875B7">
+			<Properties>
+				<ProtectedString name="Source"><![CDATA[--!strict
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local ServerStorage = game:GetService("ServerStorage")
+local Workspace = game:GetService("Workspace")
+
+local config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local signals = ServerStorage:WaitForChild("BreaklineSignals")
+local pitFeed = remotes:WaitForChild("PitFeedEvent") :: RemoteEvent
+local pa = remotes:WaitForChild("PACallout") :: RemoteEvent
+local phaseChanged = signals:WaitForChild("PhaseChanged") :: BindableEvent
+local vaultCracked = signals:WaitForChild("VaultCracked") :: BindableEvent
+local combatDamage = signals:WaitForChild("CombatApplyDamage") :: BindableEvent
+local fireCanister = remotes:WaitForChild("RequestCanisterFire") :: RemoteEvent
+
+local activeFolder = Workspace:FindFirstChild("MilestoneBActors") :: Folder?
+if not activeFolder then
+	activeFolder = Instance.new("Folder")
+	activeFolder.Name = "MilestoneBActors"
+	activeFolder.Parent = Workspace
+end
+
+-- Held canisters sit in a bounded front-chute rack until fired.
+for i = 1, config.Monolith.BaseCanistersSpawned do
+	local rack = Instance.new("Part")
+	rack.Name = "VolatileCanister" .. i
+	rack.Size = Vector3.new(1.4, 2.2, 1.4)
+	rack.CFrame = CFrame.new(-10 + i * 4, 127, -112)
+	rack.Anchored = true
+	rack.Color = config.Palette.DangerCrimson
+	rack.Material = Enum.Material.Metal
+	rack:SetAttribute("CanisterDamage", config.Combat.CanisterDamage)
+	rack:SetAttribute("CanisterRadius", config.Combat.CanisterBlastRadius)
+	rack:SetAttribute("CanisterCores", config.Combat.CanisterCoresPopped)
+	rack.Parent = activeFolder
+end
+
+local rubbleLimit = config.Monolith.MaxLooseRubble
+local rubble: {BasePart} = {}
+local fracture = 0
+
+local function removeRubbleOldest()
+	while #rubble > rubbleLimit do
+		local oldest = table.remove(rubble, 1)
+		if oldest and oldest.Parent then oldest:Destroy() end
+	end
+end
+
+local function spawnRubble(origin: Vector3, count: number)
+	for i = 1, count do
+		if #rubble >= rubbleLimit then removeRubbleOldest() end
+		local p = Instance.new("Part")
+		p.Name = "LooseRubble"
+		p.Size = Vector3.new(1.4, 0.7, 1.2)
+		p.CFrame = CFrame.new(origin + Vector3.new(math.random(-4, 4), 1.5, math.random(-4, 4)))
+		p.Anchored = false
+		p.CanCollide = true
+		p.Color = config.Palette.SandstoneDark
+		p.Material = Enum.Material.Rock
+		p:SetAttribute("OwnerLock", 0)
+		CollectionService:AddTag(p, "LooseRubble")
+		p.Parent = activeFolder
+		table.insert(rubble, p)
+		p.AssemblyLinearVelocity = Vector3.new(math.random(-16, 16), math.random(12, 22), math.random(-16, 16))
+		task.delay(config.Monolith.RubbleFadeSec, function()
+			if p.Parent then
+				local idx = table.find(rubble, p)
+				if idx then table.remove(rubble, idx) end
+				p:Destroy()
+			end
+		end)
+	end
+end
+
+local keystoneModel: Model? = nil
+local keystoneBeam: Part? = nil
+
+local function clearKeystone()
+	if keystoneModel then keystoneModel:Destroy() end
+	if keystoneBeam then keystoneBeam:Destroy() end
+	keystoneModel = nil
+	keystoneBeam = nil
+end
+
+local function spawnKeystone()
+	clearKeystone()
+	local monolith = Workspace:FindFirstChild("ActiveMonolith")
+	local pos = Vector3.new(0, 18, 0)
+	if monolith and monolith:IsA("Model") then
+		pos = monolith:GetPivot().Position + Vector3.new(0, math.max(18, (monolith:GetAttribute("TargetHeightStuds") :: number?) or 95) * 0.28, 0)
+	end
+	local model = Instance.new("Model")
+	model.Name = "KeystoneGimbal"
+	model.Parent = activeFolder
+	local orb = Instance.new("Part")
+	orb.Name = "Keystone"
+	orb.Shape = Enum.PartType.Ball
+	orb.Size = Vector3.new(3.2, 3.2, 3.2)
+	orb.CFrame = CFrame.new(pos)
+	orb.Anchored = true
+	orb.CanCollide = true
+	orb.Color = config.Palette.KeystoneWhiteGold
+	orb.Material = Enum.Material.Neon
+	orb:SetAttribute("LootType", "Keystone")
+	orb:SetAttribute("OwnerLock", 0)
+	orb.Parent = model
+	model.PrimaryPart = orb
+	for i = 1, 3 do
+		local ring = Instance.new("Part")
+		ring.Name = "ClockworkRing" .. i
+		ring.Shape = Enum.PartType.Cylinder
+		ring.Size = Vector3.new(0.18, 5.2 + i * 0.8, 5.2 + i * 0.8)
+		ring.CFrame = CFrame.new(pos) * CFrame.Angles(math.rad(i * 35), math.rad(i * 18), math.rad(i * 25))
+		ring.Anchored = true
+		ring.CanCollide = false
+		ring.Color = config.Palette.SatinBrass
+		ring.Material = Enum.Material.Metal
+		ring.Parent = model
+	end
+	local beam = Instance.new("Part")
+	beam.Name = "KeystoneSkyBeam"
+	beam.Size = Vector3.new(0.85, config.Loot.KeystoneBeamHeightStuds, 0.85)
+	beam.CFrame = CFrame.new(pos.X, pos.Y + config.Loot.KeystoneBeamHeightStuds * 0.5, pos.Z)
+	beam.Anchored = true
+	beam.CanCollide = false
+	beam.Transparency = 0.42
+	beam.Color = config.Palette.KeystoneWhiteGold
+	beam.Material = Enum.Material.Neon
+	beam.Parent = activeFolder
+	keystoneModel = model
+	keystoneBeam = beam
+	pa:FireAllClients("KEYSTONE LIVE.")
+	pitFeed:FireAllClients("KEYSTONE LIVE — CARRY OR EXTRACT")
+end
+
+vaultCracked.Event:Connect(function()
+	spawnKeystone()
+end)
+
+local function explodeCanister(origin: Vector3)
+	spawnRubble(origin, 2)
+	for _, player in ipairs(Players:GetPlayers()) do
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") then
+			local dist = (root.Position - origin).Magnitude
+			if dist <= config.Combat.CanisterBlastRadius then
+				combatDamage:Fire(player, config.Combat.CanisterDamage)
+			end
+		end
+	end
+	pitFeed:FireAllClients("CANISTER BURST — CORE POP!")
+end
+
+fireCanister.OnServerEvent:Connect(function(player, position)
+	if typeof(position) == "Vector3" then explodeCanister(position) end
+end)
+
+phaseChanged.Event:Connect(function(phase)
+	if phase == "DropAndCrack" then
+		fracture = 0
+	elseif phase == "ScrambleAndBank" then
+		spawnRubble(Vector3.new(0, 6, 0), 8)
+	end
+end)
+
+local bossArchetypes = { "Pinball Brute", "Thief-Crow", "Chain-Bound Colossus", "Glutton-Puff", "Obsidian Foundry" }
+local bossActive = false
+
+local function clearMilestoneEnemies()
+	for _, child in ipairs(activeFolder:GetChildren()) do
+		if child:GetAttribute("MilestoneEnemy") or child:GetAttribute("BreachBoss") or child:GetAttribute("MutationBoss") then
+			child:Destroy()
+		end
+	end
+end
+
+local function spawnEnemy(name: string, offset: Vector3, boss: boolean)
+	local model = Instance.new("Model")
+	model.Name = name
+	model:SetAttribute("MilestoneEnemy", true)
+	model:SetAttribute(if boss then "BreachBoss" else "PitEnemy", true)
+	model.Parent = activeFolder
+	local body = Instance.new("Part")
+	body.Name = "Body"
+	body.Size = if boss then Vector3.new(7, 7, 7) else Vector3.new(2.4, 2.4, 2.4)
+	body.CFrame = CFrame.new(offset)
+	body.Anchored = false
+	body.CanCollide = true
+	body.Color = if boss then config.Palette.RiftViolet else config.Palette.Basalt
+	body.Material = Enum.Material.Metal
+	body:SetAttribute("HitPoints", if boss then 300 else 70)
+	body:SetAttribute("Aggro", true)
+	body.Parent = model
+	model.PrimaryPart = body
+	return model
+end
+
+local function spawnBreachBoss()
+	if bossActive then return end
+	bossActive = true
+	clearMilestoneEnemies()
+	fracture = 100
+	local index = (os.time() % #bossArchetypes) + 1
+	spawnEnemy("Breach " .. bossArchetypes[index], Vector3.new(28, 8, 0), true)
+	pa:FireAllClients("BREACH! RUN.")
+	pitFeed:FireAllClients("SERVER FRACTURE 100% — BREACH BOSS")
+end
+
+local function spawnMutationBoss()
+	for _, player in ipairs(Players:GetPlayers()) do
+		local bloat = config.GetBloatRatio((player:GetAttribute("CarriedCores") :: number?) or 0, player:GetAttribute("HasKeystone") == true)
+		if bloat >= 0.80 then
+			spawnEnemy("Player Mutation", player.Character and player.Character:GetPivot().Position + Vector3.new(8, 3, 0) or Vector3.new(8, 8, 0), true)
+			player:SetAttribute("MutationBounty", config.HeatAndMultipliers.DethroneBaseBountyAlloy)
+		end
+	end
+end
+
+-- Ankle-biters and drones are bounded pit actors
+local enemyTimer = 0
+RunService.Heartbeat:Connect(function(dt)
+	enemyTimer += dt
+	if enemyTimer < 12 then return end
+	enemyTimer = 0
+	local count = 0
+	for _, child in ipairs(activeFolder:GetChildren()) do
+		if child:GetAttribute("PitEnemy") then count += 1 end
+	end
+	if count < 5 then
+		spawnEnemy(if count % 2 == 0 then "Ankle-Biter" else "Warden-Drone", Vector3.new(math.random(-30, 30), 8, math.random(-30, 30)), false)
+	end
+end)
+
+-- Test/control hooks
+remotes:WaitForChild("RequestBreachTest").OnServerEvent:Connect(function(player)
+	spawnBreachBoss()
+	spawnMutationBoss()
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	player:SetAttribute("MilestoneBTracked", false)
+end)
+
+return nil
+]]></ProtectedString>
+				<bool name="Disabled">false</bool>
+				<Content name="LinkedSource"><null></null></Content>
+				<token name="RunContext">0</token>
+				<string name="ScriptGuid">{7FED63A5-B181-4101-8DCA-07DC6E88AB1D}</string>
+				<BinaryString name="AttributesSerialize"></BinaryString>
+				<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+				<bool name="DefinesCapabilities">false</bool>
+				<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+				<string name="Name">MilestoneBService</string>
+				<BinaryString name="SerializedOverrides"></BinaryString>
+				<int64 name="SourceAssetId">-1</int64>
+				<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+				<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000c071</UniqueId>
+			</Properties>
+		</Item>
+		<Item class="Script" referent="RBX8377E78627EB4F47BDFF10FAB0B8F0F4">
+			<Properties>
+				<ProtectedString name="Source"><![CDATA[--!strict
+local DataStoreService = game:GetService("DataStoreService")
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
+
+local store: GlobalDataStore?
+pcall(function()
+	store = DataStoreService:GetDataStore("BreaklineData_v1")
+end)
+
+local mock: {[string]: {[string]: any}} = {}
+
+local function defaultData(): {[string]: any}
+	return {
+		Schema = 1,
+		Alloy = 0,
+		Geodes = {},
+		Cradles = {},
+		Rigs = { "Pilebunker" },
+		CoreMods = {},
+		EquippedRig = "Pilebunker",
+		EquippedCoreMod = "",
+		Anomalies = { KingNibbles = 1, SirChalk = 1 },
+		AnomalyTiers = { KingNibbles = "Scrap", SirChalk = "Scrap" },
+		RunStreak = 0,
+		BestStats = {},
+		MonumentPlaques = {},
+		ProcessedReceipts = {},
+	}
+end
+
+local function load(player: Player): {[string]: any}
+	if store then
+		for attempt = 1, 3 do
+			local ok, result = pcall(function()
+				return store:GetAsync(tostring(player.UserId))
+			end)
+			if ok then
+				local data = type(result) == "table" and result or defaultData()
+				if data.Schema ~= 1 then data = defaultData() end
+				mock[tostring(player.UserId)] = data
+				return data
+			end
+			task.wait(attempt)
+		end
+	end
+	return mock[tostring(player.UserId)] or defaultData()
+end
+
+local function save(player: Player)
+	if not store then return end
+	local data = mock[tostring(player.UserId)]
+	if not data then return end
+	pcall(function()
+		store:UpdateAsync(tostring(player.UserId), function(old)
+			return data
+		end)
+	end)
+end
+
+Players.PlayerAdded:Connect(function(player)
+	local data = load(player)
+	mock[tostring(player.UserId)] = data
+	player:SetAttribute("AlloyShards", data.Alloy)
+	player:SetAttribute("EquippedRig", data.EquippedRig)
+	player:SetAttribute("EquippedCoreMod", data.EquippedCoreMod)
+	player:SetAttribute("RunStreak", data.RunStreak)
+end)
+
+Players.PlayerRemoving:Connect(save)
+
+task.spawn(function()
+	while true do
+		task.wait(120)
+		for _, player in ipairs(Players:GetPlayers()) do save(player) end
+	end
+end)
+
+game:BindToClose(function()
+	for _, player in ipairs(Players:GetPlayers()) do save(player) end
+end)
+
+local products = {
+	[1] = "DoubleAlloyPass",
+	[2] = "CyberScrapperPack",
+	[3] = "VoidBasaltPack",
+	[4] = "ApexFinisherPack",
+	[5] = "TrophyRackPlus",
+}
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local shopRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("RequestShopAction") :: RemoteEvent
+local rigs = { Pilebunker = true, ShockRam = true, SeismicBoots = true, MagClaw = true }
+local mods = { ShrapnelToss = true, ArmorPierce = true, QuickSeal = true, OverclockCore = true, QuickVent = true, VaultMagnet = true }
+shopRemote.OnServerEvent:Connect(function(player, kind, item)
+	local name = tostring(item)
+	if kind == "rig" and rigs[name] then
+		local alloy = (player:GetAttribute("AlloyShards") :: number?) or 0
+		if alloy >= 100 then
+			player:SetAttribute("AlloyShards", alloy - 100)
+			player:SetAttribute("EquippedRig", name)
+		end
+	elseif kind == "mod" and mods[name] then
+		local alloy = (player:GetAttribute("AlloyShards") :: number?) or 0
+		if alloy >= 75 then
+			player:SetAttribute("AlloyShards", alloy - 75)
+			player:SetAttribute("EquippedCoreMod", name)
+		end
+	end
+end)
+
+MarketplaceService.ProcessReceipt = function(receiptInfo)
+	local player = Players:GetPlayerByUserId(receiptInfo.PlayerId)
+	if not player then return Enum.ProductPurchaseDecision.NotProcessedYet end
+	local data = mock[tostring(player.UserId)]
+	if not data then return Enum.ProductPurchaseDecision.NotProcessedYet end
+	local receiptId = tostring(receiptInfo.PurchaseId)
+	if table.find(data.ProcessedReceipts, receiptId) then
+		return Enum.ProductPurchaseDecision.PurchaseGranted
+	end
+	-- Placeholder product IDs are intentionally 0 and are not auto-prompted.
+	if products[receiptInfo.ProductId] then
+		table.insert(data.ProcessedReceipts, receiptId)
+		return Enum.ProductPurchaseDecision.PurchaseGranted
+	end
+	return Enum.ProductPurchaseDecision.NotProcessedYet
+end
+
+return nil
+]]></ProtectedString>
+				<bool name="Disabled">false</bool>
+				<Content name="LinkedSource"><null></null></Content>
+				<token name="RunContext">0</token>
+				<string name="ScriptGuid">{036A6CFF-08EB-4B1D-9DAD-E16E66B1E326}</string>
+				<BinaryString name="AttributesSerialize"></BinaryString>
+				<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+				<bool name="DefinesCapabilities">false</bool>
+				<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+				<string name="Name">DataService</string>
+				<BinaryString name="SerializedOverrides"></BinaryString>
+				<int64 name="SourceAssetId">-1</int64>
+				<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+				<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000c07b</UniqueId>
+			</Properties>
+		</Item>
+		<Item class="Script" referent="RBX80D571963FD44649B7567DB50D41239D">
+			<Properties>
+				<ProtectedString name="Source"><![CDATA[--!strict
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local pitFeed = remotes:WaitForChild("PitFeedEvent") :: RemoteEvent
+local openRemote = remotes:WaitForChild("RequestGeodeOpen") :: RemoteEvent
+
+local sanctuary = Workspace:FindFirstChild("SanctuaryReturnPad") :: Model?
+if sanctuary then
+	local bay = sanctuary:FindFirstChild("GeodeCradleBay")
+	if not bay then
+		bay = Instance.new("Folder")
+		bay.Name = "GeodeCradleBay"
+		bay.Parent = sanctuary
+	end
+	local rarities = { "Amber", "Cobalt", "Violet", "ObsidianGold" }
+	for i, rarity in ipairs(rarities) do
+		if not bay:FindFirstChild(rarity) then
+			local cradle = Instance.new("Part")
+			cradle.Name = rarity
+			cradle.Size = Vector3.new(4.5, 3.5, 1)
+			cradle.CFrame = (sanctuary:GetPivot()) * CFrame.new((i - 2.5) * 5.5, 4, -4)
+			cradle.Anchored = true
+			cradle.CanCollide = false
+			cradle.Transparency = 0.28
+			cradle.Material = Enum.Material.Glass
+			cradle.Color = if rarity == "Amber" then config.Palette.AmberPulse elseif rarity == "Cobalt" then config.Palette.AlloyCyan elseif rarity == "Violet" then config.Palette.RiftViolet else config.Palette.VaultGold
+			cradle:SetAttribute("GeodeRarity", rarity)
+			cradle.Parent = bay
+			local prompt = Instance.new("ProximityPrompt")
+			prompt.ActionText = "OPEN CRADLE"
+			prompt.ObjectText = rarity .. " GEODE"
+			prompt.HoldDuration = 0.4
+			prompt.Parent = cradle
+		end
+	end
+end
+
+local function durationFor(rarity: string): number
+	if rarity == "Amber" then return config.Geodes.TimersSec.Amber end
+	if rarity == "Cobalt" then return config.Geodes.TimersSec.Cobalt end
+	if rarity == "Violet" then return config.Geodes.TimersSec.Violet end
+	return config.Geodes.TimersSec.ObsidianGold
+end
+
+local startTimes: {[Player]: {[string]: number}} = {}
+Players.PlayerAdded:Connect(function(player)
+	startTimes[player] = startTimes[player] or {}
+	for _, rarity in ipairs({ "Amber", "Cobalt", "Violet", "ObsidianGold" }) do
+		if not startTimes[player][rarity] then
+			startTimes[player][rarity] = os.time()
+		end
+	end
+	player:SetAttribute("GeodeStarterReady", true)
+end)
+
+openRemote.OnServerEvent:Connect(function(player, rarity)
+	local name = tostring(rarity)
+	local times = startTimes[player]
+	if not times then return end
+	local start = times[name]
+	if type(start) ~= "number" then return end
+	local remain = if name == "Starter" then config.Geodes.StarterQuickHatchSec else durationFor(name)
+	if os.time() - start >= remain then
+		player:SetAttribute("GeodeReady", name)
+		pitFeed:FireClient(player, name .. " GEODE READY")
+		times[name] = os.time()
+	else
+		pitFeed:FireClient(player, string.format("%s CRADLE — %ds", name, math.max(0, remain - (os.time() - start))))
+	end
+end)
+
+return nil
+]]></ProtectedString>
+				<bool name="Disabled">false</bool>
+				<Content name="LinkedSource"><null></null></Content>
+				<token name="RunContext">0</token>
+				<string name="ScriptGuid">{3890D3C5-9408-4AAE-B246-58871E1C8C44}</string>
+				<BinaryString name="AttributesSerialize"></BinaryString>
+				<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+				<bool name="DefinesCapabilities">false</bool>
+				<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+				<string name="Name">GeodeService</string>
+				<BinaryString name="SerializedOverrides"></BinaryString>
+				<int64 name="SourceAssetId">-1</int64>
+				<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+				<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000c07d</UniqueId>
+			</Properties>
+		</Item>
+		<Item class="Script" referent="RBXF9B79524E3254661B1C29A804840A5FA">
+			<Properties>
+				<ProtectedString name="Source"><![CDATA[--!strict
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local pitFeed = remotes:WaitForChild("PitFeedEvent") :: RemoteEvent
+local pa = remotes:WaitForChild("PACallout") :: RemoteEvent
+local feedRemote = remotes:WaitForChild("RequestAnomalyFeed") :: RemoteEvent
+local overdriveRemote = remotes:WaitForChild("RequestOverdrive") :: RemoteEvent
+
+local petModels: {[Player]: {[string]: Model}} = {}
+
+local function createPet(player: Player, name: string)
+	local character = player.Character
+	if not character then return end
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") then return end
+	petModels[player] = petModels[player] or {}
+	if petModels[player][name] then return end
+	local model = Instance.new("Model")
+	model.Name = name
+	model:SetAttribute("Anomaly", name)
+	model.Parent = character
+	local body = Instance.new("Part")
+	body.Name = "Body"
+	body.Shape = Enum.PartType.Ball
+	body.Size = Vector3.new(1.5, 1.5, 1.5)
+	body.CFrame = root.CFrame * CFrame.new(name == "King Nibbles" and -2.5 or 2.5, 0.5, 2)
+	body.Anchored = true
+	body.CanCollide = false
+	body.Color = if name == "King Nibbles" then config.Palette.VaultGold else config.Palette.CoolingSteam
+	body.Material = Enum.Material.SmoothPlastic
+	body.Parent = model
+	model.PrimaryPart = body
+	local collar = Instance.new("Part")
+	collar.Name = "BrassCollar"
+	collar.Size = Vector3.new(1.8, 0.18, 1.8)
+	collar.CFrame = body.CFrame * CFrame.new(0, 0.35, 0)
+	collar.Anchored = true
+	collar.CanCollide = false
+	collar.Material = Enum.Material.Metal
+	collar.Color = config.Palette.SatinBrass
+	collar.Parent = model
+	petModels[player][name] = model
+end
+
+Players.PlayerAdded:Connect(function(player)
+	player:SetAttribute("AnomalyTiers", "Scrap")
+	player:SetAttribute("OverdrivesLeft", config.Anomalies.MaxOverdrivesPerWave)
+	player.CharacterAdded:Connect(function()
+		createPet(player, "King Nibbles")
+		createPet(player, "Sir Chalk")
+	end)
+	if player.Character then task.defer(createPet, player, "King Nibbles") end
+end)
+
+feedRemote.OnServerEvent:Connect(function(player, amount)
+	local value = tonumber(amount) or 10
+	local alloy = (player:GetAttribute("AlloyShards") :: number?) or 0
+	if alloy < value then return end
+	player:SetAttribute("AlloyShards", alloy - value)
+	local tier = tostring(player:GetAttribute("AnomalyTiers") or "Scrap")
+	if tier == "Scrap" then player:SetAttribute("AnomalyTiers", "Active") elseif tier == "Active" then player:SetAttribute("AnomalyTiers", "Giant") elseif tier == "Giant" then player:SetAttribute("AnomalyTiers", "Sovereign") end
+	pitFeed:FireClient(player, "ANOMALY FED — TIER UP")
+end)
+
+local overdriveLocks: {[Player]: number} = {}
+overdriveRemote.OnServerEvent:Connect(function(player)
+	if (os.clock() - (overdriveLocks[player] or 0)) < config.Anomalies.OverdriveDurationSec then return end
+	local left = (player:GetAttribute("OverdrivesLeft") :: number?) or 0
+	if left <= 0 then return end
+	player:SetAttribute("OverdrivesLeft", left - 1)
+	overdriveLocks[player] = os.clock()
+	pa:FireAllClients("CLEAN GETAWAY.")
+	player:SetAttribute("OverdriveUntil", os.clock() + config.Anomalies.OverdriveDurationSec)
+	pitFeed:FireClient(player, "OVERDRIVE — 9.0s")
+end)
+
+RunService.Heartbeat:Connect(function(dt)
+	for player, pets in pairs(petModels) do
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") then
+			for name, model in pairs(pets) do
+				if model.Parent then
+					local body = model:FindFirstChild("Body")
+					local collar = model:FindFirstChild("BrassCollar")
+					if body and body:IsA("BasePart") then
+						local side = name == "King Nibbles" and -2.5 or 2.5
+						body.CFrame = root.CFrame * CFrame.new(side, 0.8 + math.sin(os.clock() * 2 + side) * 0.35, 2)
+					end
+					if collar and collar:IsA("BasePart") and body and body:IsA("BasePart") then
+						collar.CFrame = body.CFrame * CFrame.new(0, 0.35, 0)
+					end
+				end
+			end
+		end
+	end
+end)
+
+return nil
+]]></ProtectedString>
+				<bool name="Disabled">false</bool>
+				<Content name="LinkedSource"><null></null></Content>
+				<token name="RunContext">0</token>
+				<string name="ScriptGuid">{8DB1C420-A694-4A3D-A3BC-BA50EAC81D34}</string>
+				<BinaryString name="AttributesSerialize"></BinaryString>
+				<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+				<bool name="DefinesCapabilities">false</bool>
+				<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+				<string name="Name">AnomalyService</string>
+				<BinaryString name="SerializedOverrides"></BinaryString>
+				<int64 name="SourceAssetId">-1</int64>
+				<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+				<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000c07f</UniqueId>
+			</Properties>
+		</Item>
+		<Item class="Script" referent="RBX69EDB61D7F4E467B8CD6737D61907BEE">
+			<Properties>
+				<ProtectedString name="Source"><![CDATA[--!strict
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local pitFeed = remotes:WaitForChild("PitFeedEvent") :: RemoteEvent
+
+local arena = Workspace:FindFirstChild("BreaklineArena")
+local northPedestal = Instance.new("Model")
+northPedestal.Name = "NorthApexPedestal"
+northPedestal.Parent = arena or Workspace
+local base = Instance.new("Part")
+base.Name = "Pedestal"
+base.Size = Vector3.new(8, 1.2, 8)
+base.CFrame = CFrame.new(0, 14, -44)
+base.Anchored = true
+base.Color = config.Palette.SatinBrass
+base.Material = Enum.Material.Metal
+base.Parent = northPedestal
+northPedestal.PrimaryPart = base
+
+local apexUserId: number? = nil
+local apexStreak = 0
+local statue: Model? = nil
+
+local function updateApex()
+	local best: Player? = nil
+	local bestStreak = apexStreak
+	for _, player in ipairs(Players:GetPlayers()) do
+		local streak = (player:GetAttribute("RunStreak") :: number?) or 0
+		if streak > bestStreak then
+			bestStreak = streak
+			best = player
+		end
+	end
+	if not best then return end
+	apexStreak = bestStreak
+	apexUserId = best.UserId
+	if statue then statue:Destroy() end
+	local clone = best.Character and best.Character:Clone()
+	if clone then
+		clone.Name = "ApexStatue"
+		clone.Archivable = true
+		clone.Parent = northPedestal
+		for _, part in ipairs(clone:GetDescendants()) do
+			if part:IsA("BasePart") then
+				part.Anchored = true
+				part.CanCollide = false
+			end
+			if part:IsA("Humanoid") then part.HealthDisplayDistance = 0 end
+		end
+		clone:PivotTo(base.CFrame * CFrame.new(0, 4.5, 0))
+		statue = clone
+	end
+	pitFeed:FireAllClients("APEX — " .. tostring(best.DisplayName))
+end
+
+for _, player in ipairs(Players:GetPlayers()) do
+	player:GetAttributeChangedSignal("RunStreak"):Connect(updateApex)
+end
+Players.PlayerAdded:Connect(function(player)
+	player:GetAttributeChangedSignal("RunStreak"):Connect(updateApex)
+end)
+
+local voteLabel = Instance.new("BillboardGui")
+voteLabel.Name = "ApexVoteStamp"
+voteLabel.Size = UDim2.fromOffset(180, 42)
+voteLabel.StudsOffset = Vector3.new(0, 4.5, 0)
+voteLabel.AlwaysOnTop = true
+voteLabel.Parent = base
+local label = Instance.new("TextLabel")
+label.Size = UDim2.fromScale(1, 1)
+label.BackgroundTransparency = 0.2
+label.BackgroundColor3 = config.Palette.Basalt
+label.Font = Enum.Font.GothamBlack
+label.TextScaled = true
+label.TextColor3 = config.Palette.VaultGold
+label.Text = "APEX 5s VOTE"
+label.Parent = voteLabel
+
+local periodic = task.spawn(function()
+	while true do
+		task.wait(5)
+		updateApex()
+	end
+end)
+
+return nil
+]]></ProtectedString>
+				<bool name="Disabled">false</bool>
+				<Content name="LinkedSource"><null></null></Content>
+				<token name="RunContext">0</token>
+				<string name="ScriptGuid">{65597134-E14B-41B4-B14B-2A80C1992577}</string>
+				<BinaryString name="AttributesSerialize"></BinaryString>
+				<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+				<bool name="DefinesCapabilities">false</bool>
+				<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+				<string name="Name">ApexService</string>
+				<BinaryString name="SerializedOverrides"></BinaryString>
+				<int64 name="SourceAssetId">-1</int64>
+				<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+				<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000c081</UniqueId>
+			</Properties>
+		</Item>
+		<Item class="Script" referent="RBX81CE0E6926FF4500A6D548279AB08BE6">
+			<Properties>
+				<ProtectedString name="Source"><![CDATA[--!strict
+local SoundService = game:GetService("SoundService")
+
+local names = {
+	{ "Bus1PA", 0 },
+	{ "Bus2Combat", 0 },
+	{ "Bus3HeroLoot", 0 },
+	{ "Bus4World", 0 },
+	{ "Bus5Ambient", -22 },
+}
+
+for _, spec in ipairs(names) do
+	local name, volume = spec[1], spec[2]
+	local group = SoundService:FindFirstChild(name)
+	if not group then
+		group = Instance.new("SoundGroup")
+		group.Name = name
+		group.Volume = if volume == -22 then 10 ^ (volume / 20) else 1
+		group.Parent = SoundService
+	end
+end
+
+return nil
+]]></ProtectedString>
+				<bool name="Disabled">false</bool>
+				<Content name="LinkedSource"><null></null></Content>
+				<token name="RunContext">0</token>
+				<string name="ScriptGuid">{294303AF-2127-4AE4-BA15-ABF0F100380F}</string>
+				<BinaryString name="AttributesSerialize"></BinaryString>
+				<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+				<bool name="DefinesCapabilities">false</bool>
+				<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+				<string name="Name">AudioService</string>
+				<BinaryString name="SerializedOverrides"></BinaryString>
+				<int64 name="SourceAssetId">-1</int64>
+				<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+				<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000c083</UniqueId>
+			</Properties>
+		</Item>
+		<Item class="Script" referent="RBX82E8CCF1337E463684C5146DD618E8C4">
+			<Properties>
+				<ProtectedString name="Source"><![CDATA[--!strict
+-- Placeholder-only dry-run monetization. No prompts or paid RNG.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local pitFeed = remotes:WaitForChild("PitFeedEvent") :: RemoteEvent
+
+local products = {
+	DoubleAlloyPass = { PlaceholderId = 0, PriceRobux = 299 },
+	CyberScrapperPack = { PlaceholderId = 0, PriceRobux = 199 },
+	VoidBasaltPack = { PlaceholderId = 0, PriceRobux = 249 },
+	ApexFinisherPack = { PlaceholderId = 0, PriceRobux = 149 },
+	TrophyRackPlus = { PlaceholderId = 0, PriceRobux = 99 },
+}
+
+for name, spec in pairs(products) do
+	local _, _ = name, spec
+end
+
+return nil
+]]></ProtectedString>
+				<bool name="Disabled">false</bool>
+				<Content name="LinkedSource"><null></null></Content>
+				<token name="RunContext">0</token>
+				<string name="ScriptGuid">{793029E3-265A-44D8-8302-996AEEFED6DB}</string>
+				<BinaryString name="AttributesSerialize"></BinaryString>
+				<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+				<bool name="DefinesCapabilities">false</bool>
+				<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+				<string name="Name">MonetizationService</string>
+				<BinaryString name="SerializedOverrides"></BinaryString>
+				<int64 name="SourceAssetId">-1</int64>
+				<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+				<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000c085</UniqueId>
+			</Properties>
+		</Item>
+		<Item class="Script" referent="RBXC2CF9128E3BF4174A7B45E50C2F796F3">
+			<Properties>
+				<ProtectedString name="Source"><![CDATA[--!strict
+local Players = game:GetService("Players")
+
+local rigEffects = {
+	Pilebunker = "Armor",
+	ShockRam = "HeavyPush",
+	SeismicBoots = "SlamRadius",
+	MagClaw = "GrabRange",
+}
+
+local modEffects = {
+	ShrapnelToss = "Shrapnel",
+	ArmorPierce = "ArmorPierce",
+	QuickSeal = "QuickSeal",
+	OverclockCore = "Overclock",
+	QuickVent = "FastRise",
+	VaultMagnet = "Magnet",
+}
+
+local function refresh(player: Player)
+	local rig = tostring(player:GetAttribute("EquippedRig") or "Pilebunker")
+	local mod = tostring(player:GetAttribute("EquippedCoreMod") or "")
+	player:SetAttribute("LoadoutRigEffect", rigEffects[rig] or "")
+	player:SetAttribute("LoadoutModEffect", modEffects[mod] or "")
+	if mod == "VaultMagnet" then player:SetAttribute("VaultMagnet", true) end
+	if mod == "QuickVent" then player:SetAttribute("QuickVentActive", true) end
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum and rig == "SeismicBoots" then hum.WalkSpeed += 2 end
+end
+
+Players.PlayerAdded:Connect(function(player)
+	refresh(player)
+	player.CharacterAdded:Connect(function() task.defer(refresh, player) end)
+	player:GetAttributeChangedSignal("EquippedRig"):Connect(function() refresh(player) end)
+	player:GetAttributeChangedSignal("EquippedCoreMod"):Connect(function() refresh(player) end)
+end)
+
+return nil
+]]></ProtectedString>
+				<bool name="Disabled">false</bool>
+				<Content name="LinkedSource"><null></null></Content>
+				<token name="RunContext">0</token>
+				<string name="ScriptGuid">{144D6803-D8EB-4900-8891-DFD0E97A2017}</string>
+				<BinaryString name="AttributesSerialize"></BinaryString>
+				<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+				<bool name="DefinesCapabilities">false</bool>
+				<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+				<string name="Name">LoadoutEffectsService</string>
+				<BinaryString name="SerializedOverrides"></BinaryString>
+				<int64 name="SourceAssetId">-1</int64>
+				<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+				<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000c087</UniqueId>
+			</Properties>
+		</Item>
 	</Item>
 	<Item class="ServerStorage" referent="RBX8ABD4C16B09B46C5BAE1ABCAC0017E7B">
 		<Properties>
@@ -45266,6 +46615,162 @@ end)
 					<int64 name="SourceAssetId">-1</int64>
 					<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
 					<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e00004030</UniqueId>
+				</Properties>
+			</Item>
+			<Item class="BindableEvent" referent="RBXE3F889B1A27141E590CC5789E94626A9">
+				<Properties>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+					<string name="Name">PACallout</string>
+					<BinaryString name="SerializedOverrides"></BinaryString>
+					<int64 name="SourceAssetId">-1</int64>
+					<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+					<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000bffb</UniqueId>
+				</Properties>
+			</Item>
+			<Item class="BindableEvent" referent="RBX9E21CF2AC5AA4C67970EF9E8857C5B66">
+				<Properties>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+					<string name="Name">KeystoneSpawned</string>
+					<BinaryString name="SerializedOverrides"></BinaryString>
+					<int64 name="SourceAssetId">-1</int64>
+					<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+					<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000bffc</UniqueId>
+				</Properties>
+			</Item>
+			<Item class="BindableEvent" referent="RBXE7FCCC5C97DD4D0B91EF8E593B443E1F">
+				<Properties>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+					<string name="Name">KeystoneCarried</string>
+					<BinaryString name="SerializedOverrides"></BinaryString>
+					<int64 name="SourceAssetId">-1</int64>
+					<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+					<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000bffd</UniqueId>
+				</Properties>
+			</Item>
+			<Item class="BindableEvent" referent="RBX68C074BC58B74080BA3EC9E87DDF7212">
+				<Properties>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+					<string name="Name">CanisterExploded</string>
+					<BinaryString name="SerializedOverrides"></BinaryString>
+					<int64 name="SourceAssetId">-1</int64>
+					<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+					<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000bffe</UniqueId>
+				</Properties>
+			</Item>
+			<Item class="BindableEvent" referent="RBXAA0B3D564122442DB0B6CBCAC6FD3B1C">
+				<Properties>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+					<string name="Name">ApexChanged</string>
+					<BinaryString name="SerializedOverrides"></BinaryString>
+					<int64 name="SourceAssetId">-1</int64>
+					<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+					<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000bfff</UniqueId>
+				</Properties>
+			</Item>
+			<Item class="BindableEvent" referent="RBX75E99D11E12F4D7D8FDA5DB1D5924C01">
+				<Properties>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+					<string name="Name">GeodeReady</string>
+					<BinaryString name="SerializedOverrides"></BinaryString>
+					<int64 name="SourceAssetId">-1</int64>
+					<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+					<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000c000</UniqueId>
+				</Properties>
+			</Item>
+			<Item class="BindableEvent" referent="RBX0E1F9E09E9E24456BF7F6F9A9A280B68">
+				<Properties>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+					<string name="Name">AnomalyFed</string>
+					<BinaryString name="SerializedOverrides"></BinaryString>
+					<int64 name="SourceAssetId">-1</int64>
+					<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+					<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000c001</UniqueId>
+				</Properties>
+			</Item>
+			<Item class="BindableEvent" referent="RBXB4CF5F09E3CD41BD9E5BDA226FF9A4D8">
+				<Properties>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+					<string name="Name">ShopStateChanged</string>
+					<BinaryString name="SerializedOverrides"></BinaryString>
+					<int64 name="SourceAssetId">-1</int64>
+					<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+					<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000c002</UniqueId>
+				</Properties>
+			</Item>
+			<Item class="BindableEvent" referent="RBXDD231D1E29A04F6C9F7F811781096D9F">
+				<Properties>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+					<string name="Name">BreachRiftBossSpawned</string>
+					<BinaryString name="SerializedOverrides"></BinaryString>
+					<int64 name="SourceAssetId">-1</int64>
+					<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+					<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000c003</UniqueId>
+				</Properties>
+			</Item>
+			<Item class="BindableEvent" referent="RBXE888A448FCC84E408C364B21CB462CE4">
+				<Properties>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+					<string name="Name">MutationBossSpawned</string>
+					<BinaryString name="SerializedOverrides"></BinaryString>
+					<int64 name="SourceAssetId">-1</int64>
+					<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+					<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000c004</UniqueId>
+				</Properties>
+			</Item>
+			<Item class="BindableEvent" referent="RBXA218BE77497A4CF9B1844DA73C65FC2A">
+				<Properties>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+					<string name="Name">MicroPerkPicked</string>
+					<BinaryString name="SerializedOverrides"></BinaryString>
+					<int64 name="SourceAssetId">-1</int64>
+					<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+					<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000c005</UniqueId>
+				</Properties>
+			</Item>
+			<Item class="BindableEvent" referent="RBX7CA4E90C07D94CB2AB6CE9C771F68EBD">
+				<Properties>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+					<string name="Name">DropChargeApplied</string>
+					<BinaryString name="SerializedOverrides"></BinaryString>
+					<int64 name="SourceAssetId">-1</int64>
+					<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+					<UniqueId name="UniqueId">096d7c5d4813d24c0b42e02e0000c006</UniqueId>
 				</Properties>
 			</Item>
 		</Item>
